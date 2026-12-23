@@ -2,189 +2,171 @@
 
 # Terminal Jarvis
 
-**Command center for orchestrating context switching between coding-agent harnesses**
+**Switch between AI coding agents without leaving your terminal.**
 
-> **Safe Testing Recommended**: Terminal Jarvis is a harness for AI coding tools
-> that can modify files and execute commands. For the safest experience, test in
-> a remote development environment such as
-> [GitHub Codespaces](https://github.com/codespaces),
-> [Coder](https://coder.com/), [DevPod](https://devpod.sh/), or
-> [Google Colab](https://colab.research.google.com/).
+[![npm](https://img.shields.io/npm/v/terminal-jarvis.svg?logo=npm&style=flat-square)](https://www.npmjs.com/package/terminal-jarvis)
+[![crates.io](https://img.shields.io/crates/v/terminal-jarvis.svg?logo=rust&style=flat-square)](https://crates.io/crates/terminal-jarvis)
+[![CI](https://img.shields.io/github/actions/workflow/status/BA-CalderonMorales/terminal-jarvis/ci.yml?branch=main&label=CI&style=flat-square)](https://github.com/BA-CalderonMorales/terminal-jarvis/actions/workflows/ci.yml?query=branch%3Amain)
+[![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg?style=flat-square)](https://github.com/BA-CalderonMorales/terminal-jarvis/blob/main/LICENSE)
 
-[![NPM Version](https://img.shields.io/npm/v/terminal-jarvis.svg?logo=npm&style=flat-square)](https://www.npmjs.com/package/terminal-jarvis)
-[![Crates.io](https://img.shields.io/crates/v/terminal-jarvis.svg?logo=rust&style=flat-square)](https://crates.io/crates/terminal-jarvis)
-[![Homebrew](https://img.shields.io/badge/Homebrew-Available-blue.svg?logo=homebrew&style=flat-square)](https://github.com/BA-CalderonMorales/homebrew-terminal-jarvis)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](https://opensource.org/licenses/MIT)
-[![Mentioned in Awesome](https://img.shields.io/badge/Mentioned%20in-Awesome-6f42c1?style=flat-square)](https://github.com/Piebald-AI/awesome-gemini-cli)
-[![Docs](https://img.shields.io/badge/docs-latest-blue.svg?style=flat-square)](https://github.com/BA-CalderonMorales/terminal-jarvis/blob/main/docs/index.md)
-[![Coverage](https://img.shields.io/badge/coverage-report-green.svg?style=flat-square)](https://github.com/BA-CalderonMorales/terminal-jarvis/actions/workflows/ci.yml?query=branch%3Adevelop)
-
-<img src="docs/demo-tui.gif" alt="Terminal Jarvis running in a terminal window on an Omarchy desktop: listing the harness fleet, switching the active harness to codex, previewing a headless plan, refusing a dangerous run, and changing theme" width="100%">
-
-<i>A real session, captured on an Omarchy desktop with
-<a href="https://github.com/BA-CalderonMorales/terminal-jarvis/blob/main/scripts/demo/record-omarchy.sh">scripts/demo/record-omarchy.sh</a>
--- no compositing, and nothing installed or run. Registries that don't animate
-GIFs render the static frame
-<a href="docs/demo-tui.png">docs/demo-tui.png</a>; see
-<a href="docs/demo.md">docs/demo.md</a> for how both are recorded.</i>
+[Quick start](#quick-start) · [Install](#install) · [Commands](#commands) · [Agent catalog](https://github.com/BA-CalderonMorales/terminal-jarvis/blob/main/docs/supported-agents.md) · [Docs](#docs)
 
 </div>
 
-## Install
+Use one picker for **Codex, Claude Code, OpenCode, GitHub Copilot, Aider** and more.
+See which tools are ready, choose a default, and preview the exact command before
+launching it. Each agent keeps its own login and settings.
 
-Package mechanics, supported platforms, and update behavior: [Installation](docs/installation.md).
+![Terminal Jarvis showing agent readiness, switching to Codex and previewing a headless command](https://raw.githubusercontent.com/BA-CalderonMorales/terminal-jarvis/main/docs/demo-tui.gif)
 
-```bash
-# Cargo
-cargo install terminal-jarvis
-# Cargo binary name is terminal-jarvis; add an alias if you want a short call:
-#   echo 'alias tj=terminal-jarvis' >> ~/.bashrc
+<div align="center">
 
-# npm
-npm install -g terminal-jarvis
-# The npm package also installs a tj shim, so you can call either:
-#   terminal-jarvis list   # or  tj list
+[Still image](https://raw.githubusercontent.com/BA-CalderonMorales/terminal-jarvis/main/docs/demo-tui.png) · [How we recorded this session on Omarchy](https://github.com/BA-CalderonMorales/terminal-jarvis/blob/main/docs/demo.md)
 
-# Homebrew
-brew install BA-CalderonMorales/homebrew-terminal-jarvis/terminal-jarvis
-```
+</div>
 
 ## Quick Start
 
-Inspect and safely gate catalog descriptors for Claude, Gemini, Qwen, Pi, Droid and a variety of other AI assistants from one terminal interface. The modes, the launch guards, and the full command surface: [Usage](docs/usage.md).
+**Try the switcher** with Node.js 18.17 or newer. The npm launcher downloads
+and verifies the matching Terminal Jarvis binary on first use.
 
-```bash
-# Open the interactive switcher (bare tj on a terminal does the same)
-terminal-jarvis tui
-
-# List every coding agent
-terminal-jarvis list
-
-# See which agents upstream has retired, and what replaced them
-terminal-jarvis graveyard
-
-# Inspect a harness
-terminal-jarvis show opencode
-
-# Preview a capability command
-terminal-jarvis plan codex headless
-
-# Select and verify the active harness
-terminal-jarvis use opencode
-terminal-jarvis current
-terminal-jarvis check
-
-# Optional: block harness commands until Trivy clears this workspace
-terminal-jarvis gate enable trivy
-terminal-jarvis gate status
+```sh
+npx terminal-jarvis tui
 ```
+
+Type `list` and press **Enter**. Filter by typing `opencode`. Use **↑** or **↓**
+to highlight OpenCode, then press **Enter** to make it your default without
+launching it. Type `exit` to return to your shell.
+
+**Compare two agents** before installing either one. Ask Terminal Jarvis how
+each CLI accepts a task without opening its interactive interface.
+
+```sh
+npx terminal-jarvis plan codex headless
+npx terminal-jarvis plan opencode headless
+```
+
+Look for the `command` line. Codex uses `codex exec` and OpenCode uses
+`opencode run`. Both plans flag headless execution as `dangerous` and show
+the confirmation flags it requires. Neither preview runs an agent.
+
+> **Before you run an agent**
+>
+> Coding agents can edit files and execute shell commands.
+> Review the plan and try unfamiliar tools in a disposable workspace
+> such as [GitHub Codespaces](https://github.com/codespaces).
+> Terminal Jarvis does not sandbox the agent.
+
+## Install
+
+Pick one method for regular use. All three provide `terminal-jarvis`.
+The npm package also provides the short command `tj`.
+
+| Method | Install command |
+|---|---|
+| [npm](https://www.npmjs.com/package/terminal-jarvis) | `npm install -g terminal-jarvis` |
+| [Homebrew](https://github.com/BA-CalderonMorales/homebrew-terminal-jarvis) | `brew install BA-CalderonMorales/homebrew-terminal-jarvis/terminal-jarvis` |
+| [Cargo](https://crates.io/crates/terminal-jarvis) | `cargo install terminal-jarvis` |
+
+[Download a native binary](https://github.com/BA-CalderonMorales/terminal-jarvis/releases/latest) for Linux, macOS or Windows, or see the [installation guide](https://github.com/BA-CalderonMorales/terminal-jarvis/blob/main/docs/installation.md) for supported architectures and PATH troubleshooting.
 
 ## Commands
 
-Commands run in one of two ways: headless (`terminal-jarvis <command>`) or
-inside the interactive switcher (`terminal-jarvis tui`), and every command is
-the same however you reached the tool:
+### Switch from the shell
 
-- Installed globally (npm, Homebrew, or Cargo): `terminal-jarvis list` / `tj list`
-- No install -- run on demand from anywhere: `npx terminal-jarvis list`
-- Built from source (this repository): `cargo run -- list`
+```sh
+terminal-jarvis list                 # Browse the catalog
+terminal-jarvis show opencode        # Inspect OpenCode's capabilities
+terminal-jarvis use opencode         # Save OpenCode as the default
+terminal-jarvis current              # Confirm the selection
+terminal-jarvis plan headless        # Preview the default agent's command
+```
 
-First time here? No install needed -- `npx terminal-jarvis tui` opens the
-switcher directly.
+The [catalog](https://github.com/BA-CalderonMorales/terminal-jarvis/blob/main/docs/supported-agents.md)
+lists 25 CLIs, including retiring and retired tools. Support varies by agent,
+action and platform. Check the [support matrix](https://github.com/BA-CalderonMorales/terminal-jarvis/blob/main/docs/support-matrix.md)
+for evidence and verification dates.
 
-**Headless** (`terminal-jarvis <command>` / `tj <command>`) -- one command per
-invocation, for scripts, CI, and one-shot tasks:
+### Preview a change
 
-| Command | Purpose |
+```sh
+terminal-jarvis install opencode --dry-run
+terminal-jarvis uninstall opencode --dry-run
+```
+
+These previews show how Terminal Jarvis would install or remove OpenCode.
+Review the command and its source before dropping `--dry-run`.
+
+### Use plans in scripts
+
+```sh
+terminal-jarvis plan codex headless --json
+```
+
+Read `data.command` for the argument list (`["codex", "exec"]` here) and
+`data.effect` for the risk classification. Use `--plain` for line-oriented output.
+See [automation](https://github.com/BA-CalderonMorales/terminal-jarvis/blob/main/docs/usage.md#automation) for the JSON fields and [usage](https://github.com/BA-CalderonMorales/terminal-jarvis/blob/main/docs/usage.md) for noninteractive confirmation rules.
+
+<details>
+<summary><strong>Command reference</strong></summary>
+
+Use these after `terminal-jarvis` in a shell. A *harness* is the catalog
+entry for an agent CLI, such as `codex` or `opencode`.
+
+| Command | What it does |
 |---|---|
-| `list` | Show all coding agents |
-| `graveyard` | Retired agents, their date, and their successor |
-| `check` | Report binary + env readiness |
-| `show <harness>` | Inspect a harness's capabilities |
-| `install <harness>` | Install a harness |
-| `update [<harness>]` | Upgrade a harness |
-| `plan [harness] <capability>` | Preview the shell command |
-| `use <harness>` / `current` | Select / show active harness |
-| `run [harness] [capability] [args...]` | Execute a capability |
-| `security [status\|audit\|<harness>]` | Security posture |
-| `gate [status\|list\|enable\|disable\|run]` | Optional local security gate |
-| `settings [set\|reset <flag>]` | Optional features: list, turn on or off ([flags](docs/flags.md)) |
-| `version [--verbose]` / `--version` / `-v` / `--info` | Version info |
-| `self-update [--dry-run]` / `--update` | Update Terminal Jarvis or print the update command |
-| `config show` | Active config state |
-| `auth help <harness>` | Credential setup guidance |
-| `[harness] [args...]` | Pass-through to harness binary |
+| `tui` | Open the interactive switcher. A bare `terminal-jarvis` also works in a terminal. |
+| `list` / `show <harness>` | Browse the catalog or inspect one entry. |
+| `graveyard` | Find retirement dates and suggested replacements. |
+| `check` | Check the local setup, including version probes for installed tools. |
+| `auth help <harness>` | Look up login and credential setup. |
+| `use <harness>` / `current` | Set or display the active agent. |
+| `plan [harness] <capability>` | Inspect a command without running it. |
+| `run [harness] [capability] [args...]` | Run an agent capability subject to its launch checks. |
+| `<harness> [args...]` | Invoke an agent directly through the launch checks. |
+| `install <harness>` / `update [harness]` / `uninstall <harness>` | Manage an agent. Preview changes with `--dry-run`. |
+| `security` / `security audit` / `security <harness>` | Check local setup and inspect security plans. |
+| `gate status` / `gate list` / `gate enable trivy` / `gate run trivy` / `gate disable` | Inspect, configure or run a local scan. |
+| `config show` | Inspect the active configuration. |
+| `version --verbose` / `--version` | Check the installation source or version. |
+| `self-update --dry-run` | Preview the update command for Terminal Jarvis itself. |
 
-**Interactive** (`terminal-jarvis tui` / bare `tj` on a terminal) -- the
-chat-style switcher with the numbered picker and readiness dashboard. Every
-headless command above also works here, plus:
+In the switcher, `home` or `clear` returns to the welcome screen. Use `exit` to leave.
 
-| Command | Purpose |
-|---|---|
-| `tui` | Open the switcher |
-| `home` | Back to the welcome frame (works as `clear` too) |
-| `exit` | Leave the switcher |
+On builds that include [feature flags](https://github.com/BA-CalderonMorales/terminal-jarvis/blob/main/docs/flags.md),
+`terminal-jarvis settings` lists the available options and their current values.
 
-## Layout
-
-The repository is a few small planes, and every Rust domain is bucketed the
-same way -- once you can read one, you can read them all.
-
-```text
-src/                            # the std-only Rust CLI
-├── main.rs                     # entry point; lib.rs is the crate root
-├── contracts/                  # the shared data model (Harness, capabilities)
-├── cli/                        # parsing, guards, dispatch, tables, help
-├── catalog/                    # loads and validates the data plane
-├── context/                    # platform, distribution, active-harness state
-├── diagnostics/                # readiness reports, probes, PATH resolution
-├── gates/                      # optional local security gate (Trivy)
-├── runtime/                    # executes harness capability commands
-├── security/                   # credential and effect posture
-└── tui/                        # the interactive switcher (chat-style shell)
-```
-
-```text
-harnesses/<agent>/              # the data plane: one folder per coding agent
-├── index.toml                  # name, display, binary, env requirements
-├── download/index.toml         # install without sudo
-├── update/index.toml           # upgrade without interactive auth
-├── headless/index.toml         # non-interactive command mode
-├── version/index.toml          # print installed agent version
-├── stats/index.toml            # local agent statistics
-├── models/index.toml           # list available models
-├── security/index.toml         # sandbox and approval settings
-├── ui/index.toml               # interactive terminal UI
-└── yolo/index.toml             # bypass safeguards (dangerous)
-```
-
-```text
-tests/                          # integration tests, one binary per domain
-scripts/bash/                   # automation: catalog, delivery, release, verify
-docs/                           # decisions, contracts, usage, demo, legacy
-build/                          # the build script only
-npm/  homebrew/                 # distribution launchers and formulae
-```
-
-Each Rust domain inside `src/` keeps the same shape: `index.rs` as the public
-face, `logic/` for behavior, `structs/` for data, `tests/` for proof, and
-every file stays at 100 lines or fewer.
+</details>
 
 ## Docs
 
-Browse the whole folder from the [docs index](docs/index.md). What this is
-for, and the catalog truth behind it: [What is this?](docs/what-is-this.md).
-
-| Document | What |
+| I want to… | Start here |
 |---|---|
-| [Maintainer guide](docs/maintainer.md) | The security model and maintainer notes |
-| [Installation](docs/installation.md) | Package mechanics, supported platforms, update behavior |
-| [Usage](docs/usage.md) | Headless vs interactive, launch guards |
-| [Capability contract](docs/harness-capability-contract.md) | Full breakdown of the 9 capabilities |
-| [Security gates](docs/security-gates.md) | Optional Trivy scan behavior and configuration |
-| [Troubleshooting](docs/troubleshooting/index.md) | Triage blocked scans, failed installs, and local issues fast |
-| [Cataloged agents](docs/supported-agents.md) | All 25 descriptors and support caveat |
-| [Support matrix](docs/support-matrix.md) | All 225 capability truth rows |
-| [Development](docs/development.md) | Architecture, verification, and release artifacts |
-| [Demo](docs/demo.md) | The recording, the agent-handover script, making new demos |
-| [Legacy notes](docs/legacy-notes.md) | Aliases, plain output behavior, removed experiments |
+| Fix a missing tool, slow scan or blocked install | [Troubleshooting](https://github.com/BA-CalderonMorales/terminal-jarvis/blob/main/docs/troubleshooting/index.md) |
+| Understand launch checks and optional Trivy scans | [Security gates](https://github.com/BA-CalderonMorales/terminal-jarvis/blob/main/docs/security-gates.md) · [Maintainer guide](https://github.com/BA-CalderonMorales/terminal-jarvis/blob/main/docs/maintainer.md) |
+| Understand how the nine capabilities work | [Capability contract](https://github.com/BA-CalderonMorales/terminal-jarvis/blob/main/docs/harness-capability-contract.md) · [Agent sources](https://github.com/BA-CalderonMorales/terminal-jarvis/blob/main/docs/harness-sources.md) |
+| Build, test or contribute | [Development](https://github.com/BA-CalderonMorales/terminal-jarvis/blob/main/docs/development.md) · [Architecture decisions](https://github.com/BA-CalderonMorales/terminal-jarvis/blob/main/docs/architecture-decision-records/README.md) |
+| Check what shipped | [Changelog](https://github.com/BA-CalderonMorales/terminal-jarvis/blob/main/CHANGELOG.md) · [Legacy notes](https://github.com/BA-CalderonMorales/terminal-jarvis/blob/main/docs/legacy-notes.md) |
+
+Workspace scans are off by default. If you enable the Trivy gate and Trivy is
+missing, Terminal Jarvis warns and continues without scanning. Use
+`terminal-jarvis gate status` to check your configuration.
+
+## Layout
+
+From a checkout, run `cargo run -- list` to inspect the catalog. The Rust CLI
+uses only the standard library at runtime.
+
+| Path | What's there |
+|---|---|
+| `harnesses/<agent>/` | One `index.toml` for the agent and one per capability, such as `headless/index.toml`. |
+| `src/cli/`, `src/tui/` | Shell commands and the interactive switcher. |
+| `src/contracts/`, `src/catalog/` | Shared types and catalog validation. |
+| `src/context/`, `src/diagnostics/` | Active agent, platform detection and readiness checks. |
+| `src/runtime/`, `src/security/`, `src/gates/` | Command execution, permissions and workspace scans. |
+| `flags/`, `gates/` | [Feature flags](https://github.com/BA-CalderonMorales/terminal-jarvis/blob/main/docs/flags.md) and scanner definitions. |
+| `tests/`, `scripts/` | Integration tests, verification and release tooling. |
+
+[All documentation](https://github.com/BA-CalderonMorales/terminal-jarvis/blob/main/docs/index.md) · [Why Terminal Jarvis exists](https://github.com/BA-CalderonMorales/terminal-jarvis/blob/main/docs/what-is-this.md) · [MIT license](https://github.com/BA-CalderonMorales/terminal-jarvis/blob/main/LICENSE)
+
+Listed in [Awesome Gemini CLI](https://github.com/Piebald-AI/awesome-gemini-cli).
