@@ -1,8 +1,8 @@
-//! SettingsView: grouped renderer for `SettingsPanel` with focused detail card.
+//! SettingsView: grouped renderer for `SettingsPanel` with solid focus bar.
 
 use super::SettingsPanel;
 use crate::flags::{env_name, Resolved, Source, Stage};
-use crate::tui::screen::{clip_line, paint, section, Role};
+use crate::tui::screen::{active_theme, clip_line, paint, section, selected_row, Role};
 
 pub(super) fn lines(panel: &SettingsPanel, inner: usize) -> Vec<String> {
     if panel.rows.is_empty() {
@@ -14,28 +14,35 @@ pub(super) fn lines(panel: &SettingsPanel, inner: usize) -> Vec<String> {
 }
 
 pub(super) fn list_lines(panel: &SettingsPanel, inner: usize) -> Vec<String> {
-    let width = inner.min(88);
+    let w = inner.min(92);
     let name_w = panel
         .rows
         .iter()
         .map(|r| r.flag.name.len())
         .max()
         .unwrap_or(0);
-    let (mut out, mut feat, mut labs) = (Vec::new(), false, false);
+    let lbl = paint(Role::Label, "theme");
+    let cur = paint(Role::Accent, active_theme());
+    let tip = paint(Role::Dim, "(press t to preview and cycle)");
+    let mut out = vec![
+        section("Appearance", Role::Accent, w),
+        clip_line(&format!("  {lbl}  {cur}  {tip}"), w),
+        String::new(),
+    ];
+    let (mut feat, mut labs) = (false, false);
     for (i, row) in panel.rows.iter().enumerate() {
         if row.flag.stage != Stage::Labs && !feat {
-            out.push(section("Features", Role::Accent, width));
+            out.push(section("Features", Role::Accent, w));
             feat = true;
-        }
-        if row.flag.stage == Stage::Labs && !labs {
-            if !out.is_empty() {
+        } else if row.flag.stage == Stage::Labs && !labs {
+            if feat {
                 out.push(String::new());
             }
-            out.push(section("Labs", Role::Accent2, width));
+            out.push(section("Labs", Role::Accent2, w));
             out.push(paint(Role::Dim, "  experimental, off by default"));
             labs = true;
         }
-        out.push(render_row(row, i == panel.cursor, name_w, inner));
+        out.push(render_row(row, i == panel.cursor, name_w, w));
     }
     out
 }
@@ -46,10 +53,10 @@ pub(super) fn render_notice_and_detail(
     budget: usize,
     pad: bool,
 ) -> Vec<String> {
-    let width = inner.min(88);
+    let w = inner.min(92);
     let mut out = Vec::new();
     let notice = (!panel.notice.is_empty())
-        .then(|| clip_line(&paint(Role::Warn, &format!("  {}", panel.notice)), inner));
+        .then(|| clip_line(&paint(Role::Warn, &format!("  {}", panel.notice)), w));
     let reserve = usize::from(notice.is_some());
     if let Some(sel) = panel.rows.get(panel.cursor) {
         if budget >= reserve + 3 {
@@ -59,40 +66,33 @@ pub(super) fn render_notice_and_detail(
             let env = paint(Role::Dim, &format!("env: {}", env_name(&sel.flag.name)));
             let head = format!("  {}  {env}", paint(Role::Accent, &sel.flag.name));
             let desc = format!("  {}", paint(Role::Value, &sel.flag.description));
-            out.push(paint(Role::Rule, &"─".repeat(width)));
-            out.push(clip_line(&head, inner));
-            out.push(clip_line(&desc, inner));
+            out.push(paint(Role::Rule, &"─".repeat(w)));
+            out.push(clip_line(&head, w));
+            out.push(clip_line(&desc, w));
         }
     }
-    if let Some(line) = notice {
-        if budget >= 1 {
-            out.push(line);
-        }
+    if let Some(line) = notice.filter(|_| budget >= 1) {
+        out.push(line);
     }
     out
 }
 
-fn render_row(row: &Resolved, focused: bool, name_w: usize, inner: usize) -> String {
-    let ptr = if focused {
-        paint(Role::Accent, "▸")
-    } else {
-        " ".into()
-    };
-    let chip = paint(
-        if row.enabled { Role::Ok } else { Role::Dim },
-        if row.enabled { "[on ]" } else { "[off]" },
-    );
+fn render_row(row: &Resolved, focused: bool, name_w: usize, w: usize) -> String {
+    let state = if row.enabled { "[on ]" } else { "[off]" };
     let label = format!("{:<name_w$}", row.flag.name);
-    let name = paint(if focused { Role::Title } else { Role::Label }, &label);
-    let desc = paint(
-        if focused { Role::Value } else { Role::Dim },
-        &row.flag.description,
-    );
-    let src_role = if row.source == Source::Env {
+    let src = format!("({})", row.source.as_str());
+    if focused {
+        let plain = format!("▸ {state}  {label}  {}  {src}", row.flag.description);
+        return selected_row(&plain, w);
+    }
+    let chip = paint(if row.enabled { Role::Ok } else { Role::Dim }, state);
+    let sr = if row.source == Source::Env {
         Role::Warn
     } else {
         Role::Dim
     };
-    let src = paint(src_role, &format!("({})", row.source.as_str()));
-    clip_line(&format!("{ptr} {chip}  {name}  {desc}  {src}"), inner)
+    let name = paint(Role::Label, &label);
+    let desc = paint(Role::Dim, &row.flag.description);
+    let s = paint(sr, &src);
+    clip_line(&format!("  {chip}  {name}  {desc}  {s}"), w)
 }

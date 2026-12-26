@@ -20,11 +20,13 @@ fn render_groups_the_fleet_into_ready_and_pending() {
     let root = std::env::temp_dir();
     let harnesses = [harness("alpha"), harness("beta")];
     let body = render(&harnesses, &root, &root);
-    assert!(body.contains("ACTIVE"));
-    assert!(body.contains("0 of 2 ready"));
-    assert!(body.contains("one install away"));
-    assert!(body.contains("alpha, beta"));
-    // zero ready skips the "ready now" group entirely
-    assert_eq!(body.lines().count(), 5);
+    assert!(body.contains("ACTIVE"), "{body}");
+    assert!(body.contains("0 of 2 ready"), "{body}");
+    assert!(body.contains("one install away"), "{body}");
+    assert!(body.contains("alpha") && body.contains("beta"), "{body}");
+    assert!(
+        !body.contains("ready now"),
+        "zero ready skips group: {body}"
+    );
     crate::cli::style::restore(previous);
 }

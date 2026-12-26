@@ -10,7 +10,8 @@ use super::cli_driver::{prepend_to_path, Fixture};
 use std::process::Command;
 
 pub const MARKER_SCRIPT: &str = "#!/bin/sh\n: > \"$TJ_FIXTURE_MARKER\"\n";
-pub const FRAME: &[u8] = b"::[tj:";
+pub const FRAME: &[u8] = "❯".as_bytes();
+pub const CHAT_FRAME: &[u8] = b"::[tj:";
 pub const EXIT: (&[u8], Option<&[u8]>) = (b"\x04", None);
 
 pub static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());

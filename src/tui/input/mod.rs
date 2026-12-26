@@ -7,6 +7,10 @@ mod ask;
 pub(crate) mod drain;
 #[path = "logic/editor.rs"]
 mod editor;
+#[path = "logic/editor_ops.rs"]
+mod editor_ops;
+#[path = "logic/editor_view.rs"]
+mod editor_view;
 #[path = "logic/escape.rs"]
 mod escape;
 #[path = "logic/keys.rs"]

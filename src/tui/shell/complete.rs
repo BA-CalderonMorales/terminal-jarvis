@@ -38,6 +38,12 @@ pub fn apply(editor: &mut Editor, names: &[String]) -> bool {
     true
 }
 
+/// Dim ghost suffix preview when cursor sits at end of line (Tab accepts).
+pub fn ghost(text: &str, names: &[String]) -> Option<String> {
+    let next = line(text, names)?;
+    next.strip_prefix(text).map(String::from)
+}
+
 /// The line with its last token extended to the longest prefix its candidate
 /// words share; `None` when nothing matches or the token already goes that far.
 pub fn line(text: &str, names: &[String]) -> Option<String> {

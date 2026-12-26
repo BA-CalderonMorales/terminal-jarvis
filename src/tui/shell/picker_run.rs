@@ -1,12 +1,12 @@
-//! PickerRun: the overlay's paint/read loop, the printed fallback for chat
-//! mode, and the one entry point both `list` routes share.
+//! PickerRun: raw-mode event loop for the Fleet Picker overlay, wiring direct
+//! switch/run/show/install actions and falling back cleanly in chat mode.
 
 use super::super::viewport_chrome::ViewportState;
 use super::{Picker, Step, HINT};
 use crate::cli::args;
 use crate::contracts::Harness;
 use crate::tui::input::{read_key, Indicator, Key};
-use crate::tui::screen::{frame, parked, size, visible_width};
+use crate::tui::screen::{frame, paint, parked, size, visible_width, Role};
 use std::io::Write;
 use std::path::Path;
 
@@ -25,8 +25,7 @@ pub fn listing(
 ) -> bool {
     match choose(harnesses, catalog_root, state_home, filter) {
         Picked::Action(action) => {
-            super::super::dispatch::run(out, action, options, harnesses, catalog_root, state_home);
-            false
+            super::super::run_action::run(out, action, options, harnesses, catalog_root, state_home)
         }
         Picked::Closed => false,
         Picked::Unavailable => {
@@ -55,42 +54,45 @@ pub fn choose(
         return Picked::Unavailable;
     };
     let active = super::super::fleet::active(state_home);
-    let (ready, ready_count) = super::super::fleet::readiness(harnesses, catalog_root, state_home);
+    let (ready, count) = super::super::fleet::readiness(harnesses, catalog_root, state_home);
     let indicator = Indicator {
-        active: active.clone().unwrap_or_else(|| "none".to_string()),
+        active: active.clone().unwrap_or_else(|| "none".into()),
         debug: false,
     };
-    let state = ViewportState::from_ready(
-        &indicator,
-        harnesses,
-        active.as_deref(),
-        ready_count,
-        state_home,
-    );
+    let state =
+        ViewportState::from_ready(&indicator, harnesses, active.as_deref(), count, state_home);
     let mut picker = Picker::new(harnesses, active, ready, filter);
     loop {
         let size = size();
-        let rows = super::empty::painted(&picker, size.inner_cols());
-        let hint = if picker.filter.is_empty() {
-            HINT.to_string()
-        } else {
-            format!("{}/{} {HINT}", picker.shown().len(), harnesses.len())
-        };
-        let mut draft = state.base_draft(&hint, &rows, false);
-        draft.offset = picker.offset(size.body_rows());
-        draft.prompt = format!("filter> {}", picker.filter);
+        let body = picker.window(size.inner_cols(), size.body_rows());
+        let ratio = format!("{}/{}", picker.shown().len(), harnesses.len());
+        let mut draft = state.base_draft("Fleet Picker", HINT, &body, false);
+        let left = format!(
+            "{} {}",
+            paint(Role::Accent, "FLEET PICKER"),
+            paint(Role::Dim, &ratio)
+        );
+        draft.composer_left = left;
+        draft.composer_right = paint(Role::Accent, "FILTER");
+        draft.composer_role = Role::Accent;
+        draft.prompt = format!("{} {}", paint(Role::Accent, "filter>"), picker.filter);
         let cells = visible_width(&draft.prompt) + 1;
         print!("{}", parked(frame(size, &draft), size, cells));
         std::io::stdout().flush().ok();
-        match picker.step(read_key().unwrap_or(Key::Dead)) {
-            Step::Select(index) => {
-                return harnesses
-                    .get(index)
-                    .map(|h| Picked::Action(args::Action::Use(h.name.clone())))
-                    .unwrap_or(Picked::Closed);
-            }
+        let action = match picker.step(read_key().unwrap_or(Key::Dead)) {
+            Step::Select(i) => harnesses.get(i).map(|h| args::Action::Use(h.name.clone())),
+            Step::Run(i) => harnesses
+                .get(i)
+                .map(|h| args::Action::Run(vec![h.name.clone()])),
+            Step::Show(i) => harnesses
+                .get(i)
+                .map(|h| args::Action::Show(Some(h.name.clone()))),
+            Step::Install(i) => harnesses
+                .get(i)
+                .map(|h| args::Action::Install(Some(h.name.clone()))),
             Step::Close => return Picked::Closed,
-            Step::Continue => {}
-        }
+            Step::Continue => continue,
+        };
+        return action.map(Picked::Action).unwrap_or(Picked::Closed);
     }
 }

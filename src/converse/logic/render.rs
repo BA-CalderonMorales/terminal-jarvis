@@ -1,17 +1,20 @@
-//! Render: the transcript as chat bubbles -- the first harness on the left,
-//! the reply on the right. Wrapped on whole words (a long word hard-splits
-//! rather than wandering), by display cells so wide glyphs stay honest.
+//! Render: the transcript as chat bubbles -- first harness left in primary
+//! accent, reply right in secondary accent, with clean readable body text.
 
 use crate::cli::wrap;
 use crate::converse::transcript::Transcript;
+use crate::tui::screen::{paint, Role};
 
 const BUBBLE_MAX: usize = 60;
 
 /// The chapter header: emitted once when the conversation opens.
 pub fn header(transcript: &Transcript) -> Vec<String> {
     vec![
-        format!("── converse: {} ⇄ {} ──", transcript.a, transcript.b),
-        format!("topic: {}", transcript.topic),
+        paint(
+            Role::Title,
+            &format!("── converse: {} ⇄ {} ──", transcript.a, transcript.b),
+        ),
+        paint(Role::Dim, &format!("topic: {}", transcript.topic)),
         String::new(),
     ]
 }
@@ -27,22 +30,17 @@ pub fn turns(transcript: &Transcript, from: usize, width: usize) -> Vec<String> 
     lines
 }
 
-/// One rounded box: `left` bubbles hug the margin in the theme accent,
-/// replies indent right in the second accent, so the two voices read at
-/// a glance even mid-scroll.
+/// One rounded box: consistent speaker-colored border + readable `Role::Value` body.
 fn bubble(speaker: &str, text: &str, width: usize, left: bool) -> Vec<String> {
     let bubble_w = width.saturating_sub(6).clamp(24, BUBBLE_MAX);
     let text_w = bubble_w.saturating_sub(4);
-    type Tint = fn(&str) -> String;
-    let (paint, reply_paint): (Tint, Tint) = if left {
-        (crate::tui::screen::accent, crate::tui::screen::accent2)
-    } else {
-        (crate::tui::screen::accent2, crate::tui::screen::accent)
-    };
+    let border_role = if left { Role::Accent } else { Role::Accent2 };
+    let rule_len = bubble_w.saturating_sub(speaker.chars().count() + 5);
     let name_row = format!(
-        "╭─ {} {}╮",
-        paint(speaker),
-        "─".repeat(bubble_w.saturating_sub(speaker.chars().count() + 5))
+        "{} {} {}",
+        paint(border_role, "╭─"),
+        paint(border_role, speaker),
+        paint(border_role, &format!("{}╮", "─".repeat(rule_len)))
     );
     let mut wrapped = wrap(text, text_w);
     while wrapped
@@ -52,18 +50,19 @@ fn bubble(speaker: &str, text: &str, width: usize, left: bool) -> Vec<String> {
     {
         wrapped.pop();
     }
+    let bar = paint(border_role, "│");
     let mut out = vec![name_row];
     for line in wrapped {
         let cells = line.chars().map(crate::cli::char_cells).sum::<usize>();
         out.push(format!(
-            "│ {}{} │",
-            paint(&line),
+            "{bar} {}{} {bar}",
+            paint(Role::Value, &line),
             " ".repeat(text_w.saturating_sub(cells))
         ));
     }
-    out.push(format!(
-        "╰{}╯",
-        reply_paint(&"─".repeat(bubble_w.saturating_sub(2)))
+    out.push(paint(
+        border_role,
+        &format!("╰{}╯", "─".repeat(bubble_w.saturating_sub(2))),
     ));
     let indent = if left {
         0

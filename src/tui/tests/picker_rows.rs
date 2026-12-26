@@ -13,64 +13,51 @@ fn rows_carry_the_cursor_readiness_and_the_active_marker() {
     );
     picker.step(Key::Down);
     let rows = picker.rows(80);
-    assert!(rows[0].contains("1  alpha"));
+    assert!(rows[0].contains("1") && rows[0].contains("alpha"));
     assert!(rows[0].contains("[install]"));
-    assert!(rows[1].starts_with('▸'));
+    assert!(
+        rows[1].contains('▸'),
+        "focused row carries cursor: {}",
+        rows[1]
+    );
     assert!(rows[1].contains("[ready]"));
-    assert!(!rows[1].contains("(current)"));
-    assert!(rows[2].contains("(current)"));
+    assert!(!rows[1].contains("active"));
+    assert!(rows[2].contains("active"));
 }
 
 #[test]
 fn narrow_frames_drop_the_description_before_the_verdict() {
     let harnesses = fleet();
     let picker = picker(&harnesses);
-    let rows = picker.rows(26);
-    assert!(rows[0].contains("[install]"));
+    let rows = picker.rows(28);
+    assert!(rows[0].contains("[install]"), "{}", rows[0]);
     assert!(!rows[0].contains("probe"));
 }
 
 #[test]
-fn the_cursor_row_names_the_selection_the_enter_key_would_take() {
-    let harnesses = fleet();
-    let mut picker = picker(&harnesses);
-    picker.step(Key::Down);
-    let rows = picker.rows(80);
-    assert!(rows[1].starts_with('▸'));
-    assert_eq!(
-        picker.selected().map(|harness| harness.name.as_str()),
-        Some("beta")
-    );
-}
-
-#[test]
-fn the_cursor_never_scrolls_out_of_the_painted_window() {
+fn the_cursor_row_names_the_selection_and_window_keeps_cursor_visible() {
     let harnesses = long_fleet();
     let mut picker = picker(&harnesses);
-    let rows = 12;
     for _ in 0..harnesses.len() {
-        let offset = picker.offset(rows);
-        let start = harnesses.len() - offset - rows.min(harnesses.len());
+        let win = picker.window(80, 12);
+        assert!(win.len() <= 12, "window overflowed: {}", win.len());
+        let expected = picker.selected().unwrap().name.as_str();
         assert!(
-            (start..start + rows).contains(&picker.cursor),
-            "cursor {} outside window {}..{} (offset {offset})",
-            picker.cursor,
-            start,
-            start + rows
+            win.iter().any(|r| r.contains('▸') && r.contains(expected)),
+            "focused {expected} missing in window: {win:?}"
         );
         picker.step(Key::Down);
     }
 }
 
 #[test]
-fn the_list_starts_at_the_top_until_the_cursor_reaches_the_edge() {
-    let harnesses = long_fleet();
-    let picker = picker(&harnesses);
-    assert_eq!(
-        picker.offset(12),
-        25 - 12,
-        "the first screen shows the fleet from the top"
-    );
+fn direct_shortcuts_emit_run_show_and_install_actions() {
+    let harnesses = fleet();
+    let mut picker = picker(&harnesses);
+    picker.step(Key::Ctrl('n'));
+    assert_eq!(picker.step(Key::Ctrl('r')), super::super::Step::Run(1));
+    assert_eq!(picker.step(Key::Ctrl('s')), super::super::Step::Show(1));
+    assert_eq!(picker.step(Key::Ctrl('i')), super::super::Step::Install(1));
 }
 
 #[test]

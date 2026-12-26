@@ -7,6 +7,7 @@ fn direct_commands_preserve_the_resolved_capability_and_arguments() {
     let home = std::env::temp_dir();
     let mut state = super::super::state::LoopState {
         body: vec![],
+        view_title: String::new(),
         history: vec![],
         converse: None,
         pending_converse: None,

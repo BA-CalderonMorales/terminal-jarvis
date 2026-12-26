@@ -1,5 +1,12 @@
-            Terminal Jarvis · ACTIVE fixture · READY 1/1 ready · /
-─ gate acceptance · active fixture · fleet all 1 ready ───────────────────────
+ ◆ Terminal Jarvis <version> · /           ● fixture · 1/1 ready · gate:acceptance
+ ─ Readiness ──────────────────────────────────────────────────────────────────
+
+ readiness ────────────────────────────────────────────────────────────────────
+   ACTIVE  fixture
+   READY   ████████████████████  1 of 1 ready
+
+ ready now ────────────────────────────────────────────────────────────────────
+   ● fixture
 
 
 
@@ -8,17 +15,10 @@
 
 
 
-                             readiness ─────────
-                             ACTIVE  fixture
-                             READY   1 of 1 ready
-                             ready now ─────────
-                               fixture
 
 
 
 
-
-
-
-
-[>_]::[tj:<version>]::[harness:fixture]:
+ ─ ● fixture ───────────────────────────────────────────────────────── INSERT ─
+ ❯
+ ^O palette · ^P agents · ^T theme · tab complete · esc mode · ? help   default

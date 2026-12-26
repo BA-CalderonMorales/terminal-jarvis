@@ -13,6 +13,7 @@ fn seed() -> crate::converse::Seed {
 fn fresh() -> LoopState {
     LoopState {
         body: Vec::new(),
+        view_title: String::new(),
         history: Vec::new(),
         converse: None,
         pending_converse: Some(seed()),

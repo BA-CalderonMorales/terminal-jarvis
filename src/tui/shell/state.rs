@@ -1,33 +1,28 @@
 //! ShellState: the mutable session state one command can change -- body,
-//! history, scroll offset, hint -- plus the typed-flag overlay that lets
-//! a command line carry the same options the headless cli speaks.
+//! history, view breadcrumb, scroll offset, draft, hint -- plus typed-flag overlay.
 
 use crate::cli::args;
 
 /// The mutable session state one command can change.
 pub struct LoopState {
     pub body: Vec<String>,
+    pub view_title: String,
     pub history: Vec<String>,
     pub converse: Option<crate::converse::Live>,
-    /// A first-use notice already shown: Enter accepts it, anything else
-    /// cancels. The seed is kept so the notice never costs a retype.
+    /// A first-use notice already shown: Enter accepts it, anything else cancels.
     pub pending_converse: Option<crate::converse::Seed>,
-    /// The shared scroll position: turns and prompts move the same view.
     pub offset: usize,
-    /// Unsubmitted draft preserved across Normal-mode shortcut overlays.
+    /// Unsubmitted draft preserved across Normal-mode shortcut overlays and ^O/^T.
     pub draft: String,
     pub hint: String,
-    /// Anchor the body to the bottom: a log or a transcript grows upward from
-    /// the prompt, while a primer or a one-shot card stays centered.
+    /// Anchor the body to the bottom for logs, consent prompts, and transcripts.
     pub bottom: bool,
     pub options: args::Options,
     pub debug: bool,
     pub indicator: crate::tui::input::Indicator,
 }
 
-/// An empty line accepts a pending first-use notice; any typed command
-/// cancels it. The seed survives the notice so accepting costs one Enter
-/// rather than a retyped command line.
+/// An empty line accepts a pending first-use notice; any typed command cancels it.
 pub fn notice(state: &mut LoopState, input: &str) -> Option<crate::converse::Seed> {
     if !input.is_empty() {
         state.pending_converse = None;
@@ -36,10 +31,7 @@ pub fn notice(state: &mut LoopState, input: &str) -> Option<crate::converse::See
     state.pending_converse.take()
 }
 
-/// Flags typed on a command line overlay the session's for that command:
-/// boolean modes OR in; a typed `--confirm` replaces the session's.
-/// `narrate` is session-owned: the headless parser defaults it on, and the
-/// tui's clean view deliberately keeps its own silence.
+/// Flags typed on a command line overlay the session's for that command.
 pub fn overlay(base: &args::Options, typed: &args::Options) -> args::Options {
     args::Options {
         confirm: typed.confirm.clone().or_else(|| base.confirm.clone()),

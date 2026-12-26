@@ -1,64 +1,90 @@
-//! The tui's own command table. Headless-only flags (`--plain`, `--json`,
-//! `--no-input`, ...) and bare-invocation rows that cannot be typed here are
-//! omitted; the headless `terminal-jarvis help` keeps the full grammar. The
-//! security line anchors what the gate actually guards in this surface, and
-//! a narrow viewport drops the purpose column instead of clipping it.
+//! Help: the TUI's grouped keyboard and command reference (keys first, then
+//! grouped commands reading wording from `help_table` so nothing drifts).
 
-use crate::tui::screen::{paint, section, Role};
+use super::help_table;
+use crate::tui::screen::{clip_line, paint, section, Role};
 
-#[cfg(test)]
-#[path = "../tests/help.rs"]
-mod tests;
+#[path = "help_groups.rs"]
+mod groups;
+
+use groups::{GROUPS, KEYS};
+
+type Row = (&'static str, &'static str);
+
+fn grouped() -> Vec<(&'static str, Vec<Row>)> {
+    GROUPS
+        .iter()
+        .map(|(title, commands)| {
+            let rows = commands
+                .iter()
+                .filter_map(|command| Some((*command, help_table::purpose(command)?)))
+                .collect();
+            (*title, rows)
+        })
+        .collect()
+}
 
 pub fn text(inner: usize) -> String {
-    if crate::flags::enabled("tui-pages") {
-        return super::help_pages::text(inner);
-    }
-    let rows = super::help_table::ROWS;
-    let cmd_w = rows
-        .iter()
-        .map(|(command, _)| command.chars().count())
-        .max()
-        .unwrap_or(0);
-    let purpose_w = rows
-        .iter()
-        .map(|(_, purpose)| purpose.chars().count())
-        .max()
-        .unwrap_or(0);
-    let wide = inner >= 2 + cmd_w + 2 + purpose_w;
-    let stacked = !wide && inner >= 56;
-    let width = if wide {
-        2 + cmd_w + 2 + purpose_w
-    } else if stacked {
-        inner.min(78)
-    } else {
-        2 + cmd_w
+    let groups = grouped();
+    let max_len = |f: fn(&Row) -> &str| {
+        groups
+            .iter()
+            .flat_map(|(_, r)| r)
+            .map(|r| f(r).chars().count())
+            .max()
+            .unwrap_or(0)
     };
-    let mut body = format!("{}\n", section("Commands", Role::Accent, width));
-    for (command, purpose) in rows {
-        if wide {
-            body.push_str(&format!(
-                "  {}  {}\n",
-                paint(Role::Label, &format!("{command:<cmd_w$}")),
-                paint(Role::Value, purpose)
-            ));
-        } else if stacked {
-            body.push_str(&format!(
-                "  {}\n    {}\n",
-                paint(Role::Label, command),
-                paint(Role::Dim, purpose)
-            ));
-        } else {
-            body.push_str(&format!("  {}\n", paint(Role::Label, command)));
+    let (cmd_w, purpose_w) = (max_len(|r| r.0), max_len(|r| r.1));
+    let wide = inner >= 2 + cmd_w + 2 + purpose_w;
+    let stack = !wide && inner >= 56;
+    let width = inner.min(92);
+    let key_w = KEYS
+        .iter()
+        .map(|(k, _)| k.chars().count())
+        .max()
+        .unwrap_or(0);
+    let mut body = format!("{}\n", section("Keys", Role::Title, width));
+    for (k, p) in KEYS {
+        body.push_str(&grouped_row(k, p, key_w, wide, stack, width));
+    }
+    for (title, rows) in &groups {
+        body.push_str(&format!("\n{}\n", section(title, Role::Accent, width)));
+        for (c, p) in rows {
+            body.push_str(&grouped_row(c, p, cmd_w, wide, stack, width));
         }
     }
-    let keys = "keys: ↑↓ or jk scroll · i types · esc normal · tab completes · ? help · q quits";
-    body.push_str(&format!("  {}\n", paint(Role::Dim, keys)));
     let footer = if crate::flags::enabled("scanner-choice") {
         "installs and runs pass the active security gate"
     } else {
         "installs and runs pass the Trivy gate"
     };
-    body.push_str(&format!("  {}\n", paint(Role::Dim, footer)));
+    body.push_str(&format!("\n  {}\n", paint(Role::Dim, footer)));
     body
 }
+
+fn grouped_row(cmd: &str, desc: &str, w: usize, wide: bool, stack: bool, width: usize) -> String {
+    if wide {
+        let label = paint(Role::Label, &format!("{cmd:<w$}"));
+        format!("  {label}  {}\n", paint(Role::Value, desc))
+    } else if stack {
+        let fitted = clip_line(desc, width.saturating_sub(4));
+        format!(
+            "  {}\n    {}\n",
+            paint(Role::Label, cmd),
+            paint(Role::Dim, &fitted)
+        )
+    } else {
+        format!(
+            "  {}\n",
+            paint(Role::Label, &clip_line(cmd, width.saturating_sub(2)))
+        )
+    }
+}
+
+#[cfg(test)]
+#[path = "../tests/help.rs"]
+mod tests;
+
+#[cfg(test)]
+#[path = "../tests/help_pages.rs"]
+mod pages_tests;

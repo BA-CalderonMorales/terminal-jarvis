@@ -59,3 +59,24 @@ fn tail_view_keeps_the_newest_glyphs_inside_the_budget() {
     // A wide prefix eats into the budget before any glyph renders.
     assert_eq!(editor.tail_view(8, 3), "");
 }
+
+#[test]
+fn inline_cursor_edits_and_readline_chords_work_mid_line() {
+    let mut editor = Editor::default();
+    for c in "show claude".chars() {
+        editor.feed(Key::Char(c));
+    }
+    editor.feed(Key::Ctrl('a'));
+    editor.feed(Key::Right);
+    editor.feed(Key::Delete);
+    assert_eq!(editor.line(), "sow claude");
+    editor.feed(Key::Char('h'));
+    assert_eq!(editor.line(), "show claude");
+    editor.feed(Key::Ctrl('e'));
+    editor.feed(Key::Ctrl('w'));
+    assert_eq!(editor.line(), "show ");
+    editor.feed(Key::Ctrl('a'));
+    editor.feed(Key::Right);
+    editor.feed(Key::Ctrl('k'));
+    assert_eq!(editor.line(), "s");
+}
