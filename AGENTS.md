@@ -20,7 +20,6 @@
 
 | To understand... | Read |
 |---|---|
-| Code intelligence (GitNexus) | AGENTS.md GitNexus block / `.agents/skills/gitnexus/*/SKILL.md` |
 | Architecture decisions & merge intent | `docs/architecture-decision-records/README.md` |
 | The harness capability contract | `docs/harness-capability-contract.md` |
 | Verification, artifacts, release flow | `docs/development.md` |
@@ -169,7 +168,7 @@ check fails when it breaks; `partial` means a check covers only part of it;
 | `docs/anti-patterns/{type}/index.md` ledger; record new recurring mistakes | none: judgment; no artifact can tell a recurring mistake | n/a |
 | `scripts/{language}/{domain}/{role}/` buckets; no loose files at `scripts/` root | partial: `verify.sh` step 5 checks length of `.sh` and `.rb` only; drift: `scripts/demo/` holds loose files | a script lands outside the bucket layout (unchecked) |
 | The pre-rewrite implementation is pruned; use Git history | none: historical fact | n/a |
-| Key Sections and GitNexus links resolve to real paths | none: `verify` runs no Markdown link check; checked by hand for this change | a link target is renamed or deleted |
+| Key Sections links resolve to real paths | none: `verify` runs no Markdown link check; checked by hand for this change | a link target is renamed or deleted |
 | Trunk-based; `main` is always releasable | partial: `.github/workflows/ci.yml` Verify, Windows Verify, and Package Smoke run on every PR to `main` | a required job fails on the PR; releasability beyond CI is unchecked |
 | Short-lived branches; squash-merge once required checks pass | enforced: GitHub branch protection on `main` requires the five `ci.yml` jobs (checked with `gh api repos/.../branches/main/protection`) | a PR merges with a required check failing or missing |
 | Merged branches are deleted | none: GitHub repo setting, not visible in the repo | n/a |
@@ -199,9 +198,6 @@ check fails when it breaks; `partial` means a check covers only part of it;
 | Do not reintroduce a `current/` snapshot | none: no check; a `test ! -d current` would do it | a `current/` directory appears (unchecked) |
 | Do not tag, publish, or upload release assets from local scripts | none: `scripts/bash/release/logic/local-cd.sh` states it neither tags nor publishes; no check enforces it | a local script tags or publishes (unchecked) |
 | Prefer remote or disposable environments for harness install, update, headless, or yolo | none: operator guidance | n/a |
-| Run GitNexus `impact` before editing a symbol | none: GitNexus workflow; no repo artifact | n/a |
-| Run GitNexus `detect_changes` before every commit | none: GitNexus workflow; no repo artifact | n/a |
-| Never ignore HIGH/CRITICAL GitNexus risk | none: GitNexus workflow; no repo artifact | n/a |
 
 ## Proposed changes (needs maintainer decision)
 
@@ -209,16 +205,3 @@ Not applied. Each needs a maintainer decision before AGENTS.md changes.
 
 - Replacing the 100-line Rust file limit with clippy `cognitive_complexity` and `too_many_lines` (deny) plus a dependency-direction check, and keeping a 300-line guard.
 - Dropping the tool-preference rules (`rg`, `fzf`).
-
-<!-- gitnexus:start -->
-<!-- gitnexus:keep -->
-
-This project is indexed by GitNexus as **terminal-jarvis**. Use the MCP tools
-for code understanding and impact analysis; the full workflow guidance lives in
-`.agents/skills/gitnexus/*/SKILL.md` (linked from the Key Sections table).
-
-Before editing any symbol run `impact({target: "...", direction: "upstream"})`
-and report the blast radius; run `detect_changes()` before every commit; never
-ignore HIGH/CRITICAL risk.
-
-<!-- gitnexus:end -->
