@@ -7,6 +7,7 @@ mod logic;
 mod structs;
 
 pub use crate::diagnostics::logic::collect::collect;
+pub use crate::diagnostics::logic::harness_input::has_executable_support;
 pub use crate::diagnostics::logic::redact_process::{
     path as redact_process_path, text as redact_process_text,
 };

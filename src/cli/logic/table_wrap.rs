@@ -43,7 +43,12 @@ pub(super) fn wrap(value: &str, limit: usize) -> Vec<String> {
 pub(super) fn segments(token: &str) -> Vec<String> {
     let mut segments = Vec::new();
     let mut run = String::new();
-    for character in token.chars() {
+    let mut chars = token.chars().peekable();
+    while let Some(character) = chars.next() {
+        if character == '\x1b' && chars.peek() == Some(&'[') {
+            push_csi(&mut run, &mut chars);
+            continue;
+        }
         run.push(character);
         if breakable(character) {
             segments.push(std::mem::take(&mut run));
@@ -55,23 +60,34 @@ pub(super) fn segments(token: &str) -> Vec<String> {
     segments
 }
 
-fn breakable(character: char) -> bool {
-    matches!(
-        character,
-        '/' | '.' | ',' | ':' | ';' | '-' | '_' | '=' | '\\' | '@' | '+'
-    )
+fn push_csi(buf: &mut String, chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
+    buf.push_str("\x1b[");
+    chars.next();
+    for next in chars.by_ref() {
+        buf.push(next);
+        if ('\x40'..='\x7e').contains(&next) {
+            break;
+        }
+    }
+}
+
+fn breakable(c: char) -> bool {
+    "/.,:;-_=\\@+".contains(c)
 }
 
 fn chunks(word: &str, limit: usize, lines: &mut Vec<String>) {
     let mut chunk = String::new();
-    for character in word.chars() {
-        if !chunk.is_empty() && width(&chunk) + character_width(character) > limit {
+    let mut chars = word.chars().peekable();
+    while let Some(character) = chars.next() {
+        if character == '\x1b' && chars.peek() == Some(&'[') {
+            push_csi(&mut chunk, &mut chars);
+            continue;
+        }
+        let cw = character_width(character);
+        if !chunk.is_empty() && cw > 0 && width(&chunk) + cw > limit {
             lines.push(std::mem::take(&mut chunk));
         }
         chunk.push(character);
-        if width(&chunk) >= limit {
-            lines.push(std::mem::take(&mut chunk));
-        }
     }
     if !chunk.is_empty() {
         lines.push(chunk);

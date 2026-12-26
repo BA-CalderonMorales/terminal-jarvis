@@ -40,6 +40,13 @@ impl From<&Harness> for HarnessInput {
     }
 }
 
+pub fn has_executable_support(harness: &Harness) -> bool {
+    harness
+        .capabilities
+        .iter()
+        .any(|plan| !plan.executable.trim().is_empty() && executable_support(plan))
+}
+
 pub(super) fn executable_support(plan: &crate::contracts::CapabilityPlan) -> bool {
     matches!(
         plan.support,

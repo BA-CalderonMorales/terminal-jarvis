@@ -15,12 +15,14 @@ fn eof_ends_a_normal_mode_session() {
     let history = Vec::new();
     let names = vec!["codex".to_string()];
     let mut offset = 0;
+    let mut draft = String::new();
     let mut session = Session {
         state: &state,
         hint: "",
         body: &body,
         history: &history,
         offset: &mut offset,
+        draft: &mut draft,
         names: &names,
     };
     let mut mode = Mode::Normal;
@@ -44,12 +46,14 @@ fn tab_completes_in_insert_and_is_inert_in_normal() {
     let history = Vec::new();
     let names = vec!["codex".to_string()];
     let mut offset = 0;
+    let mut draft = String::new();
     let mut session = Session {
         state: &state,
         hint: "",
         body: &body,
         history: &history,
         offset: &mut offset,
+        draft: &mut draft,
         names: &names,
     };
     let mut editor = Editor::default();
@@ -70,4 +74,18 @@ fn tab_completes_in_insert_and_is_inert_in_normal() {
         Flow::Continue(_)
     ));
     assert_eq!(editor.line(), before, "Normal scrolls; it never edits");
+    assert!(matches!(
+        key(&mut normal, &mut editor, Key::Char(','), &mut session, 0),
+        Flow::Submit(cmd) if cmd == "settings"
+    ));
+    assert_eq!(editor.line(), before, "shortcuts keep the draft intact");
+    let size = crate::tui::screen::Size {
+        cols: 124,
+        rows: 24,
+    };
+    let wide_prompt = format!("{}{}", "x".repeat(48), " -- NORMAL --1234567890");
+    assert_eq!(
+        super::super::viewport_raw::normal_hint(&wide_prompt, size, 0, 0),
+        "esc or i to type"
+    );
 }

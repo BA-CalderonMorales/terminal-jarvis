@@ -4,38 +4,24 @@ use super::SettingsPanel;
 use crate::flags::{env_name, Resolved, Source, Stage};
 use crate::tui::screen::{clip_line, paint, section, Role};
 
-pub(super) fn cursor_line(panel: &SettingsPanel) -> usize {
-    let (mut line, mut feat, mut labs) = (0usize, false, false);
-    for (i, row) in panel.rows.iter().enumerate() {
-        if row.flag.stage != Stage::Labs && !feat {
-            line += 1;
-            feat = true;
-        }
-        if row.flag.stage == Stage::Labs && !labs {
-            line += if line > 0 { 3 } else { 2 };
-            labs = true;
-        }
-        if i == panel.cursor {
-            return line;
-        }
-        line += 1;
-    }
-    0
-}
-
 pub(super) fn lines(panel: &SettingsPanel, inner: usize) -> Vec<String> {
-    let width = inner.min(88);
     if panel.rows.is_empty() {
         return vec![paint(Role::Dim, "No optional features yet.")];
     }
+    let mut out = list_lines(panel, inner);
+    out.extend(render_notice_and_detail(panel, inner, 5, true));
+    out
+}
+
+pub(super) fn list_lines(panel: &SettingsPanel, inner: usize) -> Vec<String> {
+    let width = inner.min(88);
     let name_w = panel
         .rows
         .iter()
         .map(|r| r.flag.name.len())
         .max()
         .unwrap_or(0);
-    let mut out = Vec::new();
-    let (mut feat, mut labs) = (false, false);
+    let (mut out, mut feat, mut labs) = (Vec::new(), false, false);
     for (i, row) in panel.rows.iter().enumerate() {
         if row.flag.stage != Stage::Labs && !feat {
             out.push(section("Features", Role::Accent, width));
@@ -51,18 +37,37 @@ pub(super) fn lines(panel: &SettingsPanel, inner: usize) -> Vec<String> {
         }
         out.push(render_row(row, i == panel.cursor, name_w, inner));
     }
+    out
+}
+
+pub(super) fn render_notice_and_detail(
+    panel: &SettingsPanel,
+    inner: usize,
+    budget: usize,
+    pad: bool,
+) -> Vec<String> {
+    let width = inner.min(88);
+    let mut out = Vec::new();
+    let notice = (!panel.notice.is_empty())
+        .then(|| clip_line(&paint(Role::Warn, &format!("  {}", panel.notice)), inner));
+    let reserve = usize::from(notice.is_some());
     if let Some(sel) = panel.rows.get(panel.cursor) {
-        let env = paint(Role::Dim, &format!("env: {}", env_name(&sel.flag.name)));
-        let head = format!("  {}  {env}", paint(Role::Accent, &sel.flag.name));
-        let desc = format!("  {}", paint(Role::Value, &sel.flag.description));
-        out.push(String::new());
-        out.push(paint(Role::Rule, &"─".repeat(width)));
-        out.push(clip_line(&head, inner));
-        out.push(clip_line(&desc, inner));
+        if budget >= reserve + 3 {
+            if pad && budget >= reserve + 4 {
+                out.push(String::new());
+            }
+            let env = paint(Role::Dim, &format!("env: {}", env_name(&sel.flag.name)));
+            let head = format!("  {}  {env}", paint(Role::Accent, &sel.flag.name));
+            let desc = format!("  {}", paint(Role::Value, &sel.flag.description));
+            out.push(paint(Role::Rule, &"─".repeat(width)));
+            out.push(clip_line(&head, inner));
+            out.push(clip_line(&desc, inner));
+        }
     }
-    if !panel.notice.is_empty() {
-        let note = paint(Role::Warn, &format!("  {}", panel.notice));
-        out.push(clip_line(&note, inner));
+    if let Some(line) = notice {
+        if budget >= 1 {
+            out.push(line);
+        }
     }
     out
 }

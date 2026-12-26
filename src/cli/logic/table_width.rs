@@ -5,7 +5,7 @@ pub(super) fn display_width(value: &str) -> usize {
         if c == '\x1b' && chars.peek() == Some(&'[') {
             chars.next();
             for p in chars.by_ref() {
-                if p.is_ascii_alphabetic() {
+                if ('\x40'..='\x7e').contains(&p) {
                     break;
                 }
             }

@@ -1,12 +1,14 @@
-//! Sigint: scoped SIGINT handling with a fixed async-signal-safe prefix buffer.
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+//! Sigint: scoped SIGINT handling with double-buffered async-signal-safe prefix.
+#[path = "sigint_buf.rs"]
+mod buf;
+pub use buf::{remember_prefix, shorten_name};
+#[cfg(test)]
+use buf::{MAX_NAME_BYTES, MAX_PREFIX};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 static CHILD_RUNNING: AtomicBool = AtomicBool::new(false);
 #[cfg(unix)]
 static ANSI: AtomicBool = AtomicBool::new(false);
-const MAX_PREFIX: usize = 256;
-static mut PREFIX_BUF: [u8; MAX_PREFIX] = [0; MAX_PREFIX];
-static PREFIX_LEN: AtomicUsize = AtomicUsize::new(0);
 
 pub fn child_running(running: bool) {
     CHILD_RUNNING.store(running, Ordering::Release);
@@ -25,20 +27,6 @@ pub fn guarded<T>(body: impl FnOnce() -> T) -> T {
     result
 }
 
-pub fn remember_prefix(prefix: &str) {
-    let bytes = prefix.as_bytes();
-    let len = bytes.len().min(MAX_PREFIX);
-    PREFIX_LEN.store(0, Ordering::Release);
-    unsafe {
-        std::ptr::copy_nonoverlapping(
-            bytes.as_ptr(),
-            std::ptr::addr_of_mut!(PREFIX_BUF).cast(),
-            len,
-        );
-    }
-    PREFIX_LEN.store(len, Ordering::Release);
-}
-
 pub fn should_redraw(child_running: bool, ansi: bool) -> bool {
     !child_running && ansi
 }
@@ -55,10 +43,7 @@ extern "C" fn refresh(_signum: i32) {
         return;
     }
     let _ = unsafe { raw_write(1, CORE_FRAME.as_ptr().cast(), CORE_FRAME.len()) };
-    let len = PREFIX_LEN.load(Ordering::Acquire);
-    if len > 0 {
-        let _ = unsafe { raw_write(1, std::ptr::addr_of!(PREFIX_BUF).cast(), len) };
-    }
+    unsafe { buf::write_active(raw_write) };
 }
 
 #[cfg(unix)]

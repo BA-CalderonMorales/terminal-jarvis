@@ -14,6 +14,8 @@ pub struct LoopState {
     pub pending_converse: Option<crate::converse::Seed>,
     /// The shared scroll position: turns and prompts move the same view.
     pub offset: usize,
+    /// Unsubmitted draft preserved across Normal-mode shortcut overlays.
+    pub draft: String,
     pub hint: String,
     /// Anchor the body to the bottom: a log or a transcript grows upward from
     /// the prompt, while a primer or a one-shot card stays centered.

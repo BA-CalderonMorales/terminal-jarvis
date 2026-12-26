@@ -55,7 +55,7 @@ pub fn choose(
         return Picked::Unavailable;
     };
     let active = super::super::fleet::active(state_home);
-    let ready = super::super::fleet::ready(harnesses, catalog_root, state_home);
+    let (ready, ready_count) = super::super::fleet::readiness(harnesses, catalog_root, state_home);
     let indicator = Indicator {
         active: active.clone().unwrap_or_else(|| "none".to_string()),
         debug: false,
@@ -64,7 +64,7 @@ pub fn choose(
         &indicator,
         harnesses,
         active.as_deref(),
-        ready.len(),
+        ready_count,
         state_home,
     );
     let mut picker = Picker::new(harnesses, active, ready, filter);

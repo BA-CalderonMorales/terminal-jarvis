@@ -15,12 +15,14 @@ fn a_resize_continues_without_touching_the_prompt_mode_or_offset() {
     let history = Vec::new();
     let names = vec!["codex".to_string()];
     let mut offset = 7;
+    let mut draft = String::new();
     let mut session = Session {
         state: &state,
         hint: "",
         body: &body,
         history: &history,
         offset: &mut offset,
+        draft: &mut draft,
         names: &names,
     };
     let mut editor = Editor::default();

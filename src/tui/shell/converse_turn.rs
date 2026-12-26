@@ -23,6 +23,7 @@ pub(super) fn speak_turn(
             turn.flush(&chrome);
         },
     )?;
+    turn.flush(&chrome);
     let _raw = crate::tui::term::enable_raw();
     crate::tui::input::spawn_watcher();
     let mut reply = String::new();

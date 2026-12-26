@@ -1,8 +1,4 @@
-//! Status: the tui's readiness dashboard. Built from the same diagnostics
-//! collection as headless `check` (no version probes), it answers the only
-//! two questions a switcher needs: which agent is active, and how ready is
-//! the fleet. The full evidence table stays in headless `check`; the tui
-//! never renders forty rows of red.
+//! Status: the tui's readiness dashboard (same diagnostics collection as `check`, no probes).
 
 use crate::contracts::Harness;
 use crate::tui::screen::{pair, section, visible_width, Role};
@@ -44,7 +40,11 @@ pub fn refresh_indicator(
     }
     *cached = next.clone();
     let ansi = crate::tui::term::ansi_enabled();
-    crate::tui::sigint::remember_prefix(&next.render(ansi));
+    let bounded = crate::tui::input::Indicator {
+        active: crate::tui::sigint::shorten_name(&next.active),
+        debug: next.debug,
+    };
+    crate::tui::sigint::remember_prefix(&bounded.render(ansi));
 }
 
 pub fn render(harnesses: &[Harness], catalog_root: &Path, state_home: &Path) -> String {

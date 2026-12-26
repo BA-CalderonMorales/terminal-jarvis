@@ -1,7 +1,4 @@
-//! ConverseLive: the conversation's live surface. One streaming turn:
-//! stderr arrives as classified rows in the frame, stdout accumulates as
-//! the reply, and navigation keys keep scrolling while the child works --
-//! silence included, on the same ticker the rows repaint with.
+//! ConverseLive: live conversation turn surface (stderr rows, stdout reply, scroll keys).
 
 use crate::contracts::Harness;
 use crate::tui::input::Indicator;
@@ -20,7 +17,6 @@ pub struct Turn<'a> {
 }
 
 impl Turn<'_> {
-    /// Collect chrome once for the turn instead of re-scanning PATH per tick.
     pub fn chrome(&self) -> super::viewport_chrome::ViewportState {
         super::viewport_chrome::ViewportState::collect(
             self.indicator,
@@ -30,12 +26,10 @@ impl Turn<'_> {
         )
     }
 
-    /// One full frame at the current scroll offset using cached chrome.
     pub fn flush(&mut self, chrome: &super::viewport_chrome::ViewportState) {
         super::viewport::paint_with_state(chrome, self.hint, self.body, *self.offset, true);
     }
 
-    /// One full frame at the current scroll offset.
     pub fn push_flush(&mut self) {
         let chrome = self.chrome();
         self.flush(&chrome);
@@ -60,25 +54,30 @@ impl Turn<'_> {
         self.repaint(chrome, since_paint);
     }
 
-    /// Applies every parked navigation key, repainting on movement.
+    /// Applies parked navigation and resize keys, repainting on movement or resize.
     pub fn drain_keys(
         &mut self,
         chrome: &super::viewport_chrome::ViewportState,
         since_paint: &mut Instant,
     ) -> bool {
-        let rows = crate::tui::screen::size().body_rows();
-        let mut moved = false;
-        let mut cancelled = false;
+        let mut rows = crate::tui::screen::size().body_rows();
+        let (mut dirty, mut cancelled) = (false, false);
         for key in crate::tui::input::poll::drained() {
+            if key == crate::tui::input::Key::Resized {
+                rows = crate::tui::screen::size().body_rows();
+                *self.offset = crate::tui::screen::clamp(*self.offset, self.body.len(), rows);
+                dirty = true;
+                continue;
+            }
             cancelled |= matches!(
                 key,
                 crate::tui::input::Key::Interrupt
                     | crate::tui::input::Key::Escape
                     | crate::tui::input::Key::Dead
             );
-            moved |= super::live_nav::navigate(&key, self.offset, self.body, rows);
+            dirty |= super::live_nav::navigate(&key, self.offset, self.body, rows);
         }
-        if moved {
+        if dirty {
             self.flush(chrome);
             *since_paint = Instant::now();
         }

@@ -5,6 +5,8 @@ use crate::tui::input::Key;
 
 #[path = "settings_view.rs"]
 mod view;
+#[path = "settings_window.rs"]
+mod window;
 
 pub const HINT: &str = "↑↓/jk move · space/enter toggle · r reset · esc/q close";
 
@@ -87,11 +89,8 @@ impl SettingsPanel {
         view::lines(self, inner)
     }
 
-    pub fn offset(&self, total_lines: usize, body_rows: usize) -> usize {
-        let span = total_lines.saturating_sub(body_rows);
-        let focus = view::cursor_line(self);
-        let start = focus.saturating_add(1).saturating_sub(body_rows).min(span);
-        span - start
+    pub fn window(&self, inner: usize, body_rows: usize) -> Vec<String> {
+        window::window(self, inner, body_rows)
     }
 }
 

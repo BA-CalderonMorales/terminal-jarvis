@@ -14,7 +14,7 @@ pub fn candidates(core: &str) -> Vec<String> {
     let verdict = clauses
         .iter()
         .copied()
-        .find(|clause| clause.contains("READY "))
+        .find(|clause| strip_escapes(clause).contains("READY "))
         .unwrap_or(clauses[clauses.len() - 1]);
     let identity = abbreviate(clauses[0]);
     vec![format!("{identity} · {verdict}"), verdict.to_string()]
@@ -38,7 +38,10 @@ fn abbreviate(identity: &str) -> String {
 /// retirement clause when it fits) instead of cutting to the last segment.
 pub fn fallback(core: &str) -> Vec<String> {
     let clauses: Vec<&str> = core.split(" · ").collect();
-    if let Some(pos) = clauses.iter().position(|c| c.contains("READY ")) {
+    if let Some(pos) = clauses
+        .iter()
+        .position(|c| strip_escapes(c).contains("READY "))
+    {
         let mut out = Vec::new();
         if pos > 0 && pos + 1 < clauses.len() {
             out.push(clauses[pos..].join(" · "));

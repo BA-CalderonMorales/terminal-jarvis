@@ -63,8 +63,25 @@ fn lines_group_features_before_labs_fit_width_and_scroll() {
     assert!(body.find("Features").unwrap() < body.find("Labs").unwrap());
     assert!(body.contains("TJ_FLAG_FLAG_00"), "{body}");
     assert!(lines.iter().all(|l| visible_width(l) <= 48));
-    let top_offset = panel.offset(lines.len(), 6);
+
+    let top = panel.window(48, 6);
+    assert!(top.len() <= 6);
+    assert!(top.join("\n").contains("flag-00"));
     panel.step(Key::Char('G'));
-    let bottom_offset = panel.offset(lines.len(), 6);
-    assert!(bottom_offset < top_offset, "cursor at tail must scroll");
+    let bottom = panel.window(48, 6);
+    assert!(bottom.len() <= 6);
+    assert!(bottom.join("\n").contains("flag-11"));
+}
+
+#[test]
+fn notice_stays_visible_at_compact_80x11_window() {
+    let mut panel = SettingsPanel::new(vec![
+        row("flag-a", Stage::Labs, false, Source::Env),
+        row("flag-b", Stage::Labs, false, Source::Default),
+    ]);
+    panel.step(Key::Enter);
+    assert!(panel.notice.contains("TJ_FLAG_FLAG_A"));
+    let win = panel.window(80, 8);
+    assert!(win.len() <= 8, "{}", win.len());
+    assert!(win.join("\n").contains("TJ_FLAG_FLAG_A"), "{win:?}");
 }

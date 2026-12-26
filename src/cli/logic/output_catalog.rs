@@ -24,14 +24,17 @@ pub fn list_on(harnesses: &[Harness], today: &str) -> String {
     let rows = harnesses
         .iter()
         .map(|h| {
-            let installed = crate::security::command_on_path(&h.binary);
-            if installed {
+            let raw = crate::cli::logic::output_truth::status(h, today);
+            let is_ready = h.sunset.is_none()
+                && crate::diagnostics::has_executable_support(h)
+                && crate::security::command_on_path(&h.binary);
+            if is_ready {
                 ready += 1;
             }
-            let status = match crate::cli::logic::output_truth::status(h, today) {
+            let status = match raw {
                 "retiring" => style::warning("retiring"),
                 "retired" => style::dim("retired"),
-                _ if installed => style::success("ready"),
+                _ if is_ready => style::success("ready"),
                 other => other.to_string(),
             };
             vec![h.name.clone(), status, h.description.clone()]
