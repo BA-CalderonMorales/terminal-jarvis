@@ -1,18 +1,23 @@
 //! Paint properties: every composed frame is exactly `rows` lines, each
-//! visible row fits the width, the repaint is surgical (no erase), and the
-//! header keeps its verdict on narrow terminals.
+//! visible row fits `cols`, repaints overwrite in place without erase, and
+//! no heavy box-drawing chrome leaks into the frame.
 
-use crate::tui::screen::{frame, Draft, Size};
+use crate::tui::screen::{frame, Draft, Role, Size};
 
 pub(crate) fn draft() -> Draft {
     Draft {
-        header: "Terminal Jarvis · ACTIVE fixture · READY 1/1 ready".into(),
+        header: "◆ Terminal Jarvis 0.1.26".into(),
         cwd: ".../working/terminal-jarvis".into(),
-        tagline: "context command center · active [fixture] · fleet readiness 1/1".into(),
+        tagline: "● fixture · 1/1 ready · gate:trivy".into(),
+        section: "Command Center".into(),
         body: vec!["one".into(), "two".into()],
-        prompt: "[>_]::[tj:test]::[harness:fixture]: ".into(),
+        composer_left: "● fixture".into(),
+        composer_right: "INSERT".into(),
+        composer_role: Role::Rule,
+        prompt: "❯ ".into(),
         offset: 0,
-        hint: "active: fixture | list, status, help, exit".into(),
+        hint: "^O palette · ^P agents · ^T theme · esc normal · ? help".into(),
+        footer_right: "default".into(),
         bottom: false,
     }
 }
@@ -26,7 +31,6 @@ fn geometry(cols: u8, rows: u8) -> Size {
 
 #[test]
 fn frames_hold_geometry_properties() {
-    let _env = crate::tui::pages_env::set(None);
     quickcheck::quickcheck(frames_fit_their_size as fn(u8, u8) -> bool);
 }
 
@@ -50,8 +54,6 @@ fn repaint_is_surgical_cursor_home_without_erase() {
 
 #[test]
 fn rows_carry_carriage_returns_for_raw_mode() {
-    // Raw mode disables OPOST: a bare \n stair-steps every row after the
-    // first. Every line break in a painted frame must be an explicit \r\n.
     let painted = frame(Size { cols: 80, rows: 24 }, &draft());
     let bare_newlines = painted
         .char_indices()
@@ -60,6 +62,7 @@ fn rows_carry_carriage_returns_for_raw_mode() {
     assert_eq!(bare_newlines, 0, "no bare newlines");
     assert!(painted.contains("\r\n"));
 }
+
 #[test]
 fn no_box_chrome_anywhere() {
     let painted = frame(Size { cols: 80, rows: 24 }, &draft());
@@ -69,5 +72,5 @@ fn no_box_chrome_anywhere() {
 }
 
 pub(crate) fn harness_prompt() -> &'static str {
-    "[>_]::[tj:test]::[harness:fixture]: "
+    "❯ "
 }

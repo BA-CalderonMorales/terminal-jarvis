@@ -1,18 +1,20 @@
-//! The grouped help's layout: the keys (the tui's own key vocabulary, which
-//! has no table row) and the command groups. Groups name commands only; each
-//! command's wording comes from `help_table`, so nothing is copied here.
+//! HelpGroups: keyboard shortcuts and command groups for the TUI help view.
 
 pub type Row = (&'static str, &'static str);
 
 pub const KEYS: &[Row] = &[
-    ("↑ ↓ / j k", "scroll the transcript"),
-    ("i", "back to typing"),
-    ("esc", "leave typing (normal mode)"),
-    ("l / s / ,", "normal mode: list, status, settings"),
-    ("tab", "complete a command or harness"),
-    ("?", "this help"),
-    ("q", "quits"),
-    ("exit / ctrl-d", "leave the command center"),
+    ("^O", "open the command palette"),
+    ("^P", "open the interactive fleet picker"),
+    ("^T", "cycle terminal color themes live"),
+    ("← → / ^A ^E", "move cursor; ^W word, ^K end, ^U clear"),
+    ("tab", "accept ghost completion / complete token"),
+    ("esc / i", "toggle Normal mode and Insert mode"),
+    ("↑ ↓ / j k", "scroll body (Normal) or recall history"),
+    (
+        "l / s / , / ?",
+        "Normal shortcuts: agents, status, settings, help",
+    ),
+    ("q / ^D", "leave the command center"),
 ];
 
 pub const GROUPS: &[(&str, &[&str])] = &[

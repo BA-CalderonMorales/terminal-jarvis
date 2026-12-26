@@ -25,6 +25,7 @@ pub enum Next {
     Again {
         picker_shown: bool,
         reset: bool,
+        view: Option<super::super::view::View>,
     },
     Debug(Option<bool>),
     Converse(Option<crate::converse::Seed>),

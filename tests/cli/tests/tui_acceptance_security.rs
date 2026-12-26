@@ -1,7 +1,7 @@
 #![cfg(unix)]
 // PTY-driven: see tui_acceptance.rs for why this is Unix-only.
 
-use crate::logic::tui::{booted, launch, EXIT, FRAME, SERIAL};
+use crate::logic::tui::{booted, launch, CHAT_FRAME, EXIT, FRAME, SERIAL};
 use crate::logic::{pty, screen};
 
 #[test]
@@ -49,7 +49,7 @@ fn debug_toggle_restores_the_verbose_view_on_demand() {
     let (_, bytes) = pty::run_pty_probe(
         launch(&fixture, &[("TJ_DEBUG_SIZE", "80x2")]),
         &[
-            (b"", Some(FRAME)),
+            (b"", Some(CHAT_FRAME)),
             (b"/debug on\n", None),
             (b"install fixture\n", Some(b"debug view on".as_slice())),
             (

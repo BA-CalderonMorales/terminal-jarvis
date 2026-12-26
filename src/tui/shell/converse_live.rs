@@ -27,7 +27,8 @@ impl Turn<'_> {
     }
 
     pub fn flush(&mut self, chrome: &super::viewport_chrome::ViewportState) {
-        super::viewport::paint_with_state(chrome, self.hint, self.body, *self.offset, true);
+        let (h, b, o) = (self.hint, &*self.body, *self.offset);
+        super::viewport::paint_with_state(chrome, "Converse", h, b, o, true);
     }
 
     pub fn push_flush(&mut self) {

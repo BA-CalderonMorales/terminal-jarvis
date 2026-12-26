@@ -1,31 +1,25 @@
-//! Tagline: the status rule's words -- active harness, fleet readiness, and
-//! gate posture -- so the frame's truth is readable without scrollback.
-//! Worded, not only coloured, so monochrome says the same thing a theme does.
+//! Tagline: right-aligned top-bar fleet telemetry -- active harness dot,
+//! fleet readiness count, optional retirement notice, and gate posture.
 
 use crate::tui::screen::{paint, Role};
 
-/// The status rule: the one line that answers "what am I looking at" --
-/// active harness, fleet readiness, and gate posture -- without reading
-/// scrollback. Worded, not only coloured, so a monochrome terminal says the
-/// same thing a themed one does.
+/// The top bar's right-side telemetry cluster: active harness, readiness, and
+/// security gate in one concise, scannable line with zero duplication.
 pub fn tagline(active: &str, ready: usize, total: usize, gate: Option<&str>) -> String {
-    let all = ready == total;
-    let fleet = if all {
-        format!("all {total} ready")
+    let all = total > 0 && ready == total;
+    let (dot, name_role) = if active == "none" {
+        (paint(Role::Dim, "○"), Role::Dim)
     } else {
-        format!("{ready}/{total} ready")
+        (paint(Role::Ok, "●"), Role::Accent)
     };
-    let gate = match gate {
-        Some(name) => paint(Role::Ok, name),
-        None => paint(Role::Dim, "off"),
+    let fleet = format!("{ready}/{total} ready");
+    let gate_part = match gate {
+        Some(name) => format!("{}{}", paint(Role::Dim, "gate:"), paint(Role::Ok, name)),
+        None => paint(Role::Dim, "gate:off"),
     };
     format!(
-        "{} {} · {} {} · {} {}",
-        paint(Role::Dim, "gate"),
-        gate,
-        paint(Role::Dim, "active"),
-        paint(Role::Accent, active),
-        paint(Role::Dim, "fleet"),
+        "{dot} {} · {} · {gate_part}",
+        paint(name_role, active),
         paint(if all { Role::Ok } else { Role::Warn }, &fleet)
     )
 }

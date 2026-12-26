@@ -1,19 +1,21 @@
-//! ViewportNav: vim-style navigation. Normal scrolls; Insert types.
+//! ViewportNav: global shortcuts (^O/^P/^T) plus vim Normal/Insert modes.
+
 use super::viewport_page::page;
 use super::viewport_raw::Session;
 use crate::tui::input::{Editor, Feed, Key, Move};
+use crate::tui::screen::{max_offset, step};
 
-/// The vim-style prompt modes.
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub enum Mode {
     Normal,
     Insert,
 }
 
-/// What one key did to the session.
 pub enum Flow {
     Continue(usize),
     Submit(String),
+    Palette,
+    CycleTheme,
     Dead,
 }
 
@@ -24,70 +26,66 @@ pub fn key(
     session: &mut Session<'_>,
     history_at: usize,
 ) -> Flow {
+    match key {
+        Key::Ctrl('o') => return Flow::Palette,
+        Key::Ctrl('p') => return Flow::Submit("list".into()),
+        Key::Ctrl('t') => return Flow::CycleTheme,
+        _ => {}
+    }
     let rows = crate::tui::screen::size().body_rows();
-    let offset = &mut *session.offset;
-    match (*mode, key) {
-        (Mode::Normal, Key::Char('j') | Key::Down | Key::Char('k') | Key::Up) => {
-            let toward = if matches!(key, Key::Char('k') | Key::Up) {
-                Move::Older
-            } else {
-                Move::Newer
-            };
-            *offset = crate::tui::screen::step(*offset, toward, session.body.len(), rows);
-            Flow::Continue(history_at)
+    match *mode {
+        Mode::Normal => normal_key(mode, key, session, rows, history_at),
+        Mode::Insert => insert_key(mode, editor, key, session, rows, history_at),
+    }
+}
+
+fn normal_key(mode: &mut Mode, key: Key, s: &mut Session<'_>, rows: usize, at: usize) -> Flow {
+    let len = s.body.len();
+    match key {
+        Key::Char('j') | Key::Down => *s.offset = step(*s.offset, Move::Newer, len, rows),
+        Key::Char('k') | Key::Up => *s.offset = step(*s.offset, Move::Older, len, rows),
+        Key::PageUp | Key::PageDown => *s.offset = page(s.body, *s.offset, key == Key::PageDown),
+        Key::Char('g') => *s.offset = 0,
+        Key::Char('G') => *s.offset = max_offset(len, rows),
+        Key::Char('l') => return Flow::Submit("list".into()),
+        Key::Char('s') => return Flow::Submit("status".into()),
+        Key::Char(',') => return Flow::Submit("settings".into()),
+        Key::Char('?') => return Flow::Submit("help".into()),
+        Key::Char('q') | Key::Dead => return Flow::Dead,
+        Key::Escape | Key::Char('i') => *mode = Mode::Insert,
+        _ => {}
+    }
+    Flow::Continue(at)
+}
+
+fn insert_key(
+    mode: &mut Mode,
+    ed: &mut Editor,
+    key: Key,
+    s: &mut Session<'_>,
+    rows: usize,
+    at: usize,
+) -> Flow {
+    match key {
+        Key::Escape => *mode = Mode::Normal,
+        Key::Char('\t') => {
+            super::complete::apply(ed, s.names);
         }
-        (Mode::Normal, Key::PageUp | Key::PageDown) => {
-            *offset = page(session.body, *offset, key == Key::PageDown);
-            Flow::Continue(history_at)
-        }
-        (Mode::Normal, Key::Char(mark @ ('g' | 'G'))) => {
-            *offset = match mark {
-                'G' => crate::tui::screen::max_offset(session.body.len(), rows),
-                _ => 0,
-            };
-            Flow::Continue(history_at)
-        }
-        (Mode::Normal, Key::Char('l')) => Flow::Submit("list".to_string()),
-        (Mode::Normal, Key::Char('s')) => Flow::Submit("status".to_string()),
-        (Mode::Normal, Key::Char(',')) => Flow::Submit("settings".to_string()),
-        (Mode::Normal, Key::Char('?')) => Flow::Submit("help".to_string()),
-        (Mode::Normal, Key::Char('q')) => Flow::Dead,
-        (Mode::Normal, Key::Escape | Key::Char('i')) => {
-            // The way back: without it Normal is a trap, where nothing typed
-            // reaches the line and no key returns to Insert.
-            *mode = Mode::Insert;
-            Flow::Continue(history_at)
-        }
-        (Mode::Normal, Key::Dead) => Flow::Dead,
-        (Mode::Normal, _) => Flow::Continue(history_at),
-        (Mode::Insert, Key::Escape) => {
-            *mode = Mode::Normal;
-            Flow::Continue(history_at)
-        }
-        (Mode::Insert, Key::Char('\t')) => {
-            super::complete::apply(editor, session.names);
-            Flow::Continue(history_at)
-        }
-        (Mode::Insert, Key::Up) => {
-            let at = history_at.saturating_sub(1);
-            editor.recall(session.history.get(at));
-            Flow::Continue(at)
-        }
-        (Mode::Insert, Key::Down) => {
-            let at = (history_at + 1).min(session.history.len());
-            editor.recall(session.history.get(at));
-            Flow::Continue(at)
-        }
-        (Mode::Insert, key) => match editor.feed(key) {
-            Feed::Edited | Feed::Idle => Flow::Continue(history_at),
-            Feed::Moved(toward) => {
-                *offset = crate::tui::screen::step(*offset, toward, session.body.len(), rows);
-                Flow::Continue(history_at)
-            }
-            Feed::Submit(line) => Flow::Submit(line),
-            Feed::Dead => Flow::Dead,
+        Key::Up => return recall(ed, s.history, at.saturating_sub(1)),
+        Key::Down => return recall(ed, s.history, (at + 1).min(s.history.len())),
+        other => match ed.feed(other) {
+            Feed::Edited | Feed::Idle => {}
+            Feed::Moved(d) => *s.offset = step(*s.offset, d, s.body.len(), rows),
+            Feed::Submit(line) => return Flow::Submit(line),
+            Feed::Dead => return Flow::Dead,
         },
     }
+    Flow::Continue(at)
+}
+
+fn recall(ed: &mut Editor, history: &[String], at: usize) -> Flow {
+    ed.recall(history.get(at));
+    Flow::Continue(at)
 }
 
 #[cfg(test)]

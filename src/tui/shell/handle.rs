@@ -1,10 +1,6 @@
-//! Handle: executes a resolved line. `list` renders the numbered picker
-//! (not the headless table), `status` takes the canonical diagnostics
-//! route, `home`/`clear` reset to the pristine frame, everything else
-//! dispatches through the same guards as the headless cli. All output goes
-//! to the caller's sink: stdout in chat mode, a capture buffer in viewport.
+//! Handle: executes a resolved line, routing overlays, streaming, and cards.
 
-use super::{Next, Resolved};
+use super::{picker, view::View, Next, Resolved};
 use crate::cli::{args, style};
 use crate::contracts::Harness;
 use std::io::Write;
@@ -13,88 +9,82 @@ use std::path::Path;
 pub fn handle(
     out: &mut dyn Write,
     harnesses: &[Harness],
-    catalog_root: &Path,
-    state_home: &Path,
+    root: &Path,
+    home: &Path,
     options: &args::Options,
     input: &str,
 ) -> Next {
     match super::resolve(input, harnesses) {
-        Resolved::Empty => again_plain(),
+        Resolved::Empty => again(false, false, None),
         Resolved::Exit => Next::Exit,
         Resolved::Help => {
-            let inner = crate::tui::screen::size().inner_cols();
-            let _ = write!(out, "{}", super::help::text(inner));
-            again_plain()
+            let w = crate::tui::screen::size().inner_cols();
+            let _ = write!(out, "{}", super::help::text(w));
+            again(false, false, Some(View::Help))
         }
-        Resolved::List(filter) => {
-            let shown = super::picker::listing(
-                out,
-                options,
-                harnesses,
-                catalog_root,
-                state_home,
-                filter.as_deref(),
-            );
-            Next::Again {
-                picker_shown: shown,
-                reset: false,
+        Resolved::List(f) => match picker::choose(harnesses, root, home, f.as_deref()) {
+            picker::Picked::Action(a) => route(out, a, options, harnesses, root, home),
+            picker::Picked::Closed => again(false, false, None),
+            picker::Picked::Unavailable => {
+                let s = picker::listing(out, options, harnesses, root, home, f.as_deref());
+                again(s, false, Some(View::Other("Fleet".into())))
             }
-        }
+        },
         Resolved::Home => {
             let _ = write!(out, "{}", crate::tui::term::clear_screen());
-            crate::tui::home::render(out, harnesses, catalog_root, state_home);
-            Next::Again {
-                picker_shown: false,
-                reset: true,
-            }
+            crate::tui::home::render(out, harnesses, root, home);
+            again(false, true, Some(View::Home))
         }
         Resolved::Run(action, typed) => {
-            let options = super::state::overlay(options, &typed);
-            let action = match stream_gate::normalized(action, state_home) {
-                Some(action) => action,
-                None => {
-                    let _ = writeln!(
-                        out,
-                        "{}",
-                        style::error("no active harness is selected; use list, then pick one")
-                    );
-                    return again_plain();
-                }
-            };
-            if crate::tui::screen::active() && stream_gate::eligible(&action, harnesses, state_home)
-            {
-                return Next::Stream { action, options };
-            }
-            let picker_shown =
-                super::run_action::run(out, action, &options, harnesses, catalog_root, state_home);
-            Next::Again {
-                picker_shown,
-                reset: false,
-            }
+            let merged = super::state::overlay(options, &typed);
+            route(out, action, &merged, harnesses, root, home)
         }
         Resolved::Theme(choice) => {
             let _ = write!(out, "{}", super::reply::theme(choice.as_deref()));
-            again_plain()
+            again(false, false, Some(View::Other("Theme".into())))
         }
         Resolved::Converse(seed) => Next::Converse(seed),
         Resolved::Debug(toggle) => Next::Debug(toggle),
-        Resolved::Error(message) => {
-            let _ = writeln!(out, "{}", style::error(&message));
-            again_plain()
+        Resolved::Error(msg) => {
+            let _ = writeln!(out, "{}", style::error(&msg));
+            again(false, false, Some(View::Other("Error".into())))
         }
     }
 }
 
-fn again_plain() -> Next {
-    Next::Again {
-        picker_shown: false,
-        reset: false,
+fn route(
+    out: &mut dyn Write,
+    action: args::Action,
+    options: &args::Options,
+    harnesses: &[Harness],
+    catalog_root: &Path,
+    state_home: &Path,
+) -> Next {
+    let Some(action) = stream_gate::normalized(action, state_home) else {
+        let msg = "no active harness is selected; use list, then pick one";
+        let _ = writeln!(out, "{}", style::error(msg));
+        return again(false, false, Some(View::Other("Error".into())));
+    };
+    if crate::tui::screen::active() && stream_gate::eligible(&action, harnesses, state_home) {
+        return Next::Stream {
+            action,
+            options: options.clone(),
+        };
     }
+    let view = View::from_action(&action);
+    let s = super::run_action::run(out, action, options, harnesses, catalog_root, state_home);
+    again(s, false, view)
 }
 
+fn again(picker_shown: bool, reset: bool, view: Option<View>) -> Next {
+    Next::Again {
+        picker_shown,
+        reset,
+        view,
+    }
+}
 #[path = "stream_gate.rs"]
 mod stream_gate;
-
 #[cfg(test)]
 #[path = "../tests/handle.rs"]
 mod tests;

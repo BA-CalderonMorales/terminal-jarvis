@@ -7,28 +7,32 @@
 pub enum Role {
     /// Identity and screen titles.
     Title,
-    /// The primary voice: the active harness, a section name.
+    /// The primary voice: the active harness, cursor pointer, active rule.
     Accent,
-    /// The second voice: the converse reply side.
+    /// The second voice: Labs, command palette, converse reply side.
     Accent2,
-    /// Field labels and commands.
+    /// Field labels, keycaps, and commands.
     Label,
-    /// Field values and body text that is not dimmed.
+    /// Field values and primary body text (inherits terminal foreground).
     Value,
-    /// The greyed chrome layer: rules, hints, secondary text.
+    /// Secondary chrome text, hints, and descriptions.
     Dim,
-    /// A good outcome.
+    /// Ready / healthy / passed outcomes.
     Ok,
-    /// Something to notice.
+    /// Attention / retiring / Normal-mode / confirmation states.
     Warn,
-    /// Something to fix.
+    /// Errors and failed checks.
     Err,
-    /// Section and separator rules.
+    /// Subtle hairline dividers and structural rules.
     Rule,
+    /// Full-width focused row highlight in interactive lists.
+    Selected,
+    /// Subtle surface pill for mode and status badges.
+    Badge,
 }
 
 /// The number of roles; the palette table is sized by it.
-pub const COUNT: usize = 10;
+pub const COUNT: usize = 12;
 
 /// Every role, in table order -- the completeness test walks this.
 #[cfg(test)]
@@ -43,4 +47,6 @@ pub const ALL: [Role; COUNT] = [
     Role::Warn,
     Role::Err,
     Role::Rule,
+    Role::Selected,
+    Role::Badge,
 ];

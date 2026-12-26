@@ -1,24 +1,20 @@
-//! The picker's empty-filter state, shown behind the `tui-pages` Labs flag.
-//! Off, an empty filter paints no rows, as main does; on, one calm line says
-//! why the list is empty and which keys change the filter.
+//! PickerEmpty: calm guidance when a live filter matches zero harnesses.
 
 use super::Picker;
 use crate::tui::screen::{clip_line, paint, Role};
 
-/// The rows the overlay paints: the picker's rows, or the empty-state
-/// guidance when the filter matches nothing and the flag is on.
 pub fn painted(picker: &Picker<'_>, inner: usize) -> Vec<String> {
-    if !picker.shown().is_empty() || !crate::flags::enabled("tui-pages") {
+    if !picker.shown().is_empty() {
         return picker.rows(inner);
     }
     let heading = if picker.filter.is_empty() {
         "No agents match this filter".to_string()
     } else {
-        format!("No agents match this filter: \"{}\"", picker.filter)
+        format!("No agents match \"{}\"", picker.filter)
     };
     [
         paint(Role::Title, &heading),
-        paint(Role::Dim, "Backspace edits · Ctrl+U clears · Esc closes"),
+        paint(Role::Dim, "Backspace edits · ^U clears · Esc closes"),
     ]
     .iter()
     .map(|row| clip_line(row, inner))

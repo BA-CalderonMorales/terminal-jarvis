@@ -40,6 +40,16 @@ it, and anything future work must respect.
 
 ## Records
 
+### Rebuild the TUI as a calm 4-zone Command Center (feat/tui-command-center-ui -> 2026-12-26)
+
+Recorded in [tui-command-center-pass-2026-12-26.md](tui-command-center-pass-2026-12-26.md):
+replaced the duplicated header and 40-cell inline prompt with a 4-zone
+Amp-inspired Command Center (split telemetry bar, hairline breadcrumb,
+mode-colored composer rule, inline-cursor `❯` editor with ghost completion,
+dedicated keycap footer), added the `^O` Command Palette and `^P` Fleet Picker
+inspector/actions, upgraded to 12-role 256-color palettes with full-width
+selection highlights and themed TUI `show`/`plan` cards, and promoted `tui-pages`.
+
 ### Declare feature flags as data (feat/flag-registry -> 2026-11-21)
 
 **Decision:** Feature flags are declared as `flags/<name>/index.toml`, embedded

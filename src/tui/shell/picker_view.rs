@@ -1,13 +1,10 @@
-//! PickerView: the overlay's rows -- the fleet as seen from the keyboard,
-//! cursor as a pointer and stable picker positions as the number a user can
-//! still type. Rendering only; the key policy lives in `picker`.
+//! PickerView: visible fleet list and window math for `Picker`.
 
 use super::Picker;
 use crate::contracts::Harness;
 use crate::tui::switcher::MIN_DESCRIPTION;
 
 impl<'a> Picker<'a> {
-    /// The visible fleet and each row's original picker position.
     pub fn shown(&self) -> Vec<(usize, &'a Harness)> {
         let needle = self.filter.to_lowercase();
         self.harnesses
@@ -37,52 +34,55 @@ impl<'a> Picker<'a> {
             .unwrap_or(0)
     }
 
-    /// The window offset that keeps the cursor row on screen: the list starts
-    /// at the top and scrolls only once the cursor reaches the last row.
-    pub fn offset(&self, rows: usize) -> usize {
-        let len = self.shown().len();
-        let span = len.saturating_sub(rows);
-        let start = self.cursor.saturating_add(1).saturating_sub(rows).min(span);
-        span - start
+    pub(crate) fn pick_with(&self, wrap: fn(usize) -> super::Step) -> super::Step {
+        self.selected()
+            .map_or(super::Step::Continue, |h| wrap(self.position(&h.name)))
     }
 
-    /// The rows the overlay paints, cursor first: stable number, name,
-    /// readiness, description, and the active marker.
     pub fn rows(&self, inner: usize) -> Vec<String> {
         let shown = self.shown();
-        let name_width = shown
+        let row_w = inner.min(92);
+        let max_name = shown
             .iter()
-            .map(|(_, harness)| crate::tui::screen::visible_width(&harness.name))
+            .map(|(_, h)| crate::tui::screen::visible_width(&h.name))
             .max()
             .unwrap_or(0);
-        let number_width = shown
+        let num_w = shown
             .iter()
-            .map(|(index, _)| (index + 1).to_string().len())
+            .map(|(i, _)| (i + 1).to_string().len())
             .max()
             .unwrap_or(2)
             .max(2);
-        let marker = if self.active.is_some() {
-            crate::tui::screen::visible_width(row::CURRENT)
-        } else {
-            0
+        let mark = self
+            .active
+            .as_ref()
+            .map_or(0, |_| crate::tui::screen::visible_width(row::CURRENT));
+        let chip_col = 4 + row::CHIP;
+        let base = 2 + num_w + 2 + mark;
+        let show_chip = base + max_name + chip_col <= row_w;
+        let fixed = base + if show_chip { chip_col } else { 0 };
+        let name_w = max_name.min(row_w.saturating_sub(fixed));
+        let room = row_w
+            .checked_sub(fixed + name_w + 2)
+            .filter(|r| *r >= MIN_DESCRIPTION);
+        let layout = row::RowLayout {
+            name_w,
+            room,
+            row_w,
         };
-        let base = 2 + number_width + 2 + marker;
-        let show_chip = base + name_width + 2 + row::CHIP <= inner;
-        let fixed = base + if show_chip { 2 + row::CHIP } else { 0 };
-        let name_width = name_width.min(inner.saturating_sub(fixed));
-        let room = inner
-            .checked_sub(fixed + name_width + 2)
-            .filter(|room| *room >= MIN_DESCRIPTION);
         shown
             .iter()
             .enumerate()
-            .map(|(row, (position, harness))| {
-                let chip = show_chip.then(|| crate::tui::switcher::chip(harness, &self.ready));
-                let focused = row == self.cursor;
-                let line = self.row(*position + 1, name_width, harness, chip, room, focused);
-                format!("{} {line}", if focused { "▸" } else { " " })
+            .map(|(idx, (pos, h))| {
+                let chip = show_chip.then(|| crate::tui::switcher::chip(h, &self.ready));
+                self.row(*pos + 1, h, chip, idx == self.cursor, layout)
             })
             .collect()
+    }
+
+    /// Viewport-sliced picker body with reserved bottom inspector card.
+    pub fn window(&self, inner: usize, body_rows: usize) -> Vec<String> {
+        super::detail::window(self, inner, body_rows)
     }
 }
 

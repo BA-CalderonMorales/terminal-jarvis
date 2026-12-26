@@ -45,6 +45,7 @@ fn toggle_reset_and_env_lock_behave_truthfully() {
     assert_eq!(panel.cursor, 1);
     assert_eq!(panel.step(Key::Char('g')), Step::Continue);
     assert_eq!(panel.cursor, 0);
+    assert_eq!(panel.step(Key::Char('t')), Step::CycleTheme);
     assert_eq!(panel.step(Key::Char('q')), Step::Close);
     assert_eq!(panel.step(Key::Escape), Step::Close);
 }
@@ -60,17 +61,21 @@ fn lines_group_features_before_labs_fit_width_and_scroll() {
     let mut panel = SettingsPanel::new(rows);
     let lines = panel.lines(48);
     let body = lines.join("\n");
+    assert!(
+        body.contains("Appearance") && body.contains("theme"),
+        "{body}"
+    );
     assert!(body.find("Features").unwrap() < body.find("Labs").unwrap());
     assert!(body.contains("TJ_FLAG_FLAG_00"), "{body}");
     assert!(lines.iter().all(|l| visible_width(l) <= 48));
 
-    let top = panel.window(48, 6);
-    assert!(top.len() <= 6);
-    assert!(top.join("\n").contains("flag-00"));
+    let top = panel.window(48, 8);
+    assert!(top.len() <= 8);
+    assert!(top.join("\n").contains("flag-00"), "{top:?}");
     panel.step(Key::Char('G'));
-    let bottom = panel.window(48, 6);
-    assert!(bottom.len() <= 6);
-    assert!(bottom.join("\n").contains("flag-11"));
+    let bottom = panel.window(48, 8);
+    assert!(bottom.len() <= 8);
+    assert!(bottom.join("\n").contains("flag-11"), "{bottom:?}");
 }
 
 #[test]

@@ -83,7 +83,7 @@ fn behavior(capability: &str) -> (&'static str, bool, &'static str) {
     }
 }
 
-fn platform() -> &'static str {
+pub fn platform() -> &'static str {
     match (std::env::consts::OS, std::env::consts::ARCH) {
         ("linux", "x86_64") => "linux-x64-gnu",
         ("linux", "aarch64") => "linux-arm64-gnu",

@@ -39,12 +39,12 @@ fn ctrl_c_cancels_a_running_install_and_returns_the_prompt() {
         screen.displayed()
     );
     assert!(
-        screen.contains("[>_]::[tj:"),
+        screen.contains("❯"),
         "the prompt did not come back:\n{}",
         screen.displayed()
     );
     assert!(
-        screen.contains("esc or ctrl-c"),
+        screen.contains("esc or ^C"),
         "the cancel affordance was never shown:\n{}",
         screen.displayed()
     );

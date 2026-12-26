@@ -14,7 +14,7 @@ mod cwd;
 
 pub use cwd::cwd_label;
 pub use overview::{collect, from_ready, plain, Overview};
-pub use overview_banner::{header, styled};
+pub use overview_banner::{header, retirement_telemetry, styled};
 
 use crate::contracts::Harness;
 use std::io::Write;

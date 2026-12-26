@@ -13,7 +13,7 @@ mod art;
 mod layout;
 
 #[path = "logic/layout_degrade.rs"]
-mod layout_degrade;
+pub(crate) mod layout_degrade;
 
 #[path = "logic/modeline.rs"]
 mod modeline;
@@ -58,4 +58,4 @@ pub use scroll::{badge, clamp, max_offset, step, window};
 pub use structs::Size;
 pub use tagline::tagline;
 pub use theme::paint;
-pub use view::{block_width, chip, pair, section};
+pub use view::{block_width, chip, meter, pair, section, selected_row};

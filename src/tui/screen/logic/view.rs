@@ -1,19 +1,14 @@
-//! View: the frame's composition primitives. Every layout builds its rows
-//! from these, so alignment, rhythm, and emphasis are decided once -- a
-//! renderer names a role and a column, never a raw SGR code or a hand-rolled
-//! pad. Widths are the block's own, so the paint pass can center the whole
-//! assembly without a renderer knowing the terminal size.
+//! View: shared composition primitives for aligned cards, meters, chips,
+//! and solid full-width selection bars.
 
 use super::canvas;
 use super::roles::Role;
 use super::theme;
 
-/// A section heading: the title in `role`, then a rule to `width` cells.
-/// This is the one cue that names the screen the user is looking at, so
-/// every layout and every transition carries the same signpost.
+/// A section heading: title in `role`, then a subtle hairline rule to `width`.
 pub fn section(title: &str, role: Role, width: usize) -> String {
     let used = canvas::visible_width(title);
-    let fill = width.saturating_sub(used + 2);
+    let fill = width.saturating_sub(used + 1);
     let painted = theme::paint(role, title);
     if fill == 0 {
         return painted;
@@ -21,8 +16,7 @@ pub fn section(title: &str, role: Role, width: usize) -> String {
     format!("{painted} {}", theme::paint(Role::Rule, &"─".repeat(fill)))
 }
 
-/// An aligned label/value row: the label padded to `label_width` cells, the
-/// value flush after it, each painted in its own role.
+/// An aligned label/value row: label padded to `label_width`, value flush after.
 pub fn pair(label: &str, value: &str, label_width: usize) -> String {
     format!(
         "{}  {}",
@@ -34,6 +28,35 @@ pub fn pair(label: &str, value: &str, label_width: usize) -> String {
 /// A bracketed state chip, e.g. `[ready]`, painted in `role`.
 pub fn chip(text: &str, role: Role) -> String {
     theme::paint(role, &format!("[{text}]"))
+}
+
+/// A compact readiness meter: `████████░░░░  11/23 ready`.
+pub fn meter(ready: usize, total: usize, bar_width: usize) -> String {
+    let width = bar_width.max(4);
+    let filled = (ready.min(total) * width + total / 2)
+        .checked_div(total)
+        .unwrap_or(0);
+    let empty = width.saturating_sub(filled);
+    let fill_role = if total > 0 && ready == total {
+        Role::Ok
+    } else if ready > 0 {
+        Role::Accent
+    } else {
+        Role::Warn
+    };
+    format!(
+        "{}{}",
+        theme::paint(fill_role, &"█".repeat(filled)),
+        theme::paint(Role::Rule, &"░".repeat(empty))
+    )
+}
+
+/// Wraps a plain row once in `Role::Selected`, padded cleanly to `width` so
+/// the highlight bar spans edge-to-edge without inner SGR breaks.
+pub fn selected_row(plain: &str, width: usize) -> String {
+    let clipped = canvas::clip_line(plain, width);
+    let pad = width.saturating_sub(canvas::visible_width(&clipped));
+    theme::paint(Role::Selected, &format!("{clipped}{}", " ".repeat(pad)))
 }
 
 /// The width of the widest line in a block, for sizing a section rule.

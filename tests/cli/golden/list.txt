@@ -1,5 +1,6 @@
-            Terminal Jarvis · ACTIVE fixture · READY 1/1 ready · /
-─ gate acceptance · active fixture · fleet all 1 ready ───────────────────────
+ ◆ Terminal Jarvis <version> · /           ● fixture · 1/1 ready · gate:acceptance
+ ─ Fleet Picker ───────────────────────────────────────────────────────────────
+ ▸  1  fixture  ● [ready]    Disposable acceptance harness ★ active
 
 
 
@@ -10,15 +11,14 @@
 
 
 
-      ▸  1  fixture  [ready]    Disposable acceptance harness  (current)
 
 
 
 
 
-
-
-
-
-
-filter>                   ↑↓ move · type to filter · enter select · esc close
+ ──────────────────────────────────────────────────────────────────────────────
+   Fixture (fixture)  ready  bin: fixture-child  · no API key required
+   Disposable acceptance harness
+ ─ FLEET PICKER 1/1 ────────────────────────────────────────────────── FILTER ─
+ filter>
+ ↑↓ move · enter use · ^R run · ^S show · ^I install · esc close        default

@@ -4,7 +4,7 @@ Plan: fixture headless
     support    expected
     evidence   deterministic
     effect     read-only network=false interaction=noninteractive
-    platforms  linux-x64-gnu
+    platforms  <platform>
     executable fixture-child
     source     internal:test
     verified   <verified-at> (fresh)

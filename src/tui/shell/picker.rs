@@ -1,31 +1,31 @@
-//! Picker: the fleet as an object, not as output. While the overlay is open it
-//! owns the keys -- arrows move a cursor, typing narrows the fleet live, Enter
-//! selects, Esc closes -- and a digit still jumps by picker position while the
-//! filter is empty. The policy is pure so every key class is witnessed without
-//! a terminal; `picker_run` owns the painting and the stdin read.
+//! Picker: interactive fleet switcher with live filtering, keyboard cursor,
+//! and direct actions (Enter switch, ^R run, ^S inspect, ^I install).
 
 use crate::contracts::Harness;
 use crate::tui::input::Key;
 use std::collections::BTreeSet;
 
-#[path = "picker_run.rs"]
-mod run;
-pub use run::{filter, listing};
-
+#[path = "picker_detail.rs"]
+mod detail;
 #[path = "picker_empty.rs"]
 mod empty;
+#[path = "picker_run.rs"]
+mod run;
 #[path = "picker_text.rs"]
 mod text;
-
 #[path = "picker_view.rs"]
 mod view;
 
-pub const HINT: &str = "↑↓ move · type to filter · enter select · esc close";
+pub use run::{choose, filter, listing, Picked};
+pub const HINT: &str = "↑↓ move · enter use · ^R run · ^S show · ^I install · esc close";
 
-/// One key's effect, decided without touching the terminal.
+#[derive(Debug, Eq, PartialEq)]
 pub enum Step {
     Continue,
     Select(usize),
+    Run(usize),
+    Show(usize),
+    Install(usize),
     Close,
 }
 
@@ -48,7 +48,7 @@ impl<'a> Picker<'a> {
             harnesses,
             active,
             ready,
-            filter: filter.unwrap_or("").to_string(),
+            filter: filter.unwrap_or("").into(),
             cursor: 0,
         }
     }
@@ -56,14 +56,12 @@ impl<'a> Picker<'a> {
     pub fn step(&mut self, key: Key) -> Step {
         match key {
             Key::Escape | Key::Dead | Key::Interrupt => return Step::Close,
-            Key::Enter => {
-                return match self.selected() {
-                    Some(harness) => Step::Select(self.position(&harness.name)),
-                    None => Step::Continue,
-                }
-            }
-            Key::Up => self.cursor = self.cursor.saturating_sub(1),
-            Key::Down => self.cursor = self.cursor.saturating_add(1),
+            Key::Enter => return self.pick_with(Step::Select),
+            Key::Ctrl('r') => return self.pick_with(Step::Run),
+            Key::Ctrl('s') => return self.pick_with(Step::Show),
+            Key::Char('\t') => return self.pick_with(Step::Install),
+            Key::Up | Key::Ctrl('p') => self.cursor = self.cursor.saturating_sub(1),
+            Key::Down | Key::Ctrl('n') => self.cursor = self.cursor.saturating_add(1),
             Key::PageUp => self.cursor = self.cursor.saturating_sub(10),
             Key::PageDown => self.cursor = self.cursor.saturating_add(10),
             Key::Backspace => {
@@ -74,14 +72,14 @@ impl<'a> Picker<'a> {
                 self.filter.clear();
                 self.cursor = 0;
             }
-            Key::Char(digit) if self.filter.is_empty() && digit.is_ascii_digit() => {
-                let index = digit.to_digit(10).unwrap_or(0) as usize;
-                if index > 0 && index <= self.harnesses.len() {
-                    return Step::Select(index - 1);
+            Key::Char(d) if self.filter.is_empty() && d.is_ascii_digit() => {
+                let idx = d.to_digit(10).unwrap_or(0) as usize;
+                if idx > 0 && idx <= self.harnesses.len() {
+                    return Step::Select(idx - 1);
                 }
             }
-            Key::Char(character) if !character.is_control() => {
-                self.filter.push(character);
+            Key::Char(c) if !c.is_control() => {
+                self.filter.push(c);
                 self.cursor = 0;
             }
             _ => {}

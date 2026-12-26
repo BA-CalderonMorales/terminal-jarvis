@@ -86,7 +86,7 @@ fn tui_idle_ctrl_c_leaves_the_session_open() {
     let body = text(&output);
     assert!(body.contains("Command center"), "banner missing: {body}");
     assert!(
-        body.contains("list, status, help"),
+        body.contains("^O palette") && body.contains("? help"),
         "modeline missing: {body}"
     );
 }

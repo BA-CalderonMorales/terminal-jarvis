@@ -2,6 +2,11 @@
 use crate::{cli::args, contracts::Harness};
 use std::path::Path;
 mod canonical;
+mod cards;
+mod cmd_palette;
+mod cmd_palette_items;
+mod cmd_palette_run;
+mod cmd_palette_view;
 mod command;
 mod complete;
 mod converse;
@@ -11,11 +16,12 @@ mod dispatch;
 mod fleet;
 mod handle;
 pub(crate) mod help;
-mod help_pages;
 mod help_table;
+mod home_grid;
+mod home_view;
 mod live_nav;
 mod outcome;
-mod picker;
+pub(crate) mod picker;
 mod reply;
 mod run_action;
 mod session;
@@ -26,6 +32,7 @@ mod stream_finish;
 mod stream_plan;
 mod stream_rows;
 mod verdict;
+mod view;
 mod viewport;
 mod viewport_chrome;
 mod viewport_nav;
@@ -48,8 +55,9 @@ pub fn run(harnesses: &[Harness], catalog_root: &Path, state_home: &Path, option
         let mut state = state::LoopState {
             converse: None,
             pending_converse: None,
+            view: view::View::Home,
             offset: 0,
-            draft: String::new(),
+            draft: view::EditorDraft::default(),
             history: Vec::new(),
             body: viewport::welcome(harnesses, catalog_root, state_home),
             hint: status::modeline(state_home, false, debug),

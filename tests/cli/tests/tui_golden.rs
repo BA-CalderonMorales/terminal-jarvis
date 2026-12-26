@@ -72,11 +72,7 @@ fn the_screens_are_pinned() {
     fixture.run(&["--plain", "use", "fixture"]);
     let root = fixture.root.display().to_string();
 
-    golden::check(
-        "home",
-        &screen(&fixture, "home", b"the command center"),
-        &root,
-    );
+    golden::check("home", &screen(&fixture, "home", b"Active Helm"), &root);
     golden::check("list", &picker_screen(&fixture), &root);
     golden::check("show", &screen(&fixture, "show fixture", b"binary"), &root);
     golden::check(

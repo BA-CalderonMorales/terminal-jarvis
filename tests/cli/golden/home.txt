@@ -1,24 +1,24 @@
-            Terminal Jarvis · ACTIVE fixture · READY 1/1 ready · /
-─ gate acceptance · active fixture · fleet all 1 ready ───────────────────────
+ ◆ Terminal Jarvis <version> · /           ● fixture · 1/1 ready · gate:acceptance
+ ─ Command Center ─────────────────────────────────────────────────────────────
 
+ Active Helm ──────────────────────────────────────────────────────────────────
+   fixture  ● ready  ·  gate acceptance
+   Disposable acceptance harness  ·  no API key required
 
+ Ready Fleet ──────────────────────────────────────────────────────────────────
+   ████████████████████  1/1 ready  type number or name to switch
+    1 ● fixture
 
-                   Welcome back -- fixture is at the helm.
-
-                          1 of 1 harness is ready.
-
-         commands ─────────────────────────────────────────────────
-           home                 the command center
-           list [filter]        numbered fleet picker
-           <number|harness>     instant switch
-           status               readiness dashboard
-           plan <h> <cap>       preview before running
-           install | uninstall  add or remove a harness
-           show <h>             harness details
-           settings             toggle features and Labs flags
-           help | exit          full commands · leave command center
+ Quick Actions ────────────────────────────────────────────────────────────────
+   ^P / list   Fleet picker              ^O          Command palette
+   ^T / theme  Switch theme              status      Readiness matrix
+   settings    Flags & Labs              ? / help    Keys & commands
 
 
 
 
-[>_]::[tj:<version>]::[harness:fixture]:
+
+
+ ─ ● fixture ───────────────────────────────────────────────────────── INSERT ─
+ ❯
+ ^O palette · ^P agents · ^T theme · tab complete · esc mode · ? help   default

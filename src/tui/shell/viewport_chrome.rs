@@ -1,20 +1,18 @@
-//! ViewportChrome: the frozen frame chrome for one prompt session -- header,
-//! cwd, status rule, prompt prefix, and the fleet vocabulary the prompt
-//! completes against. What does not change while keys edit the line or scroll
-//! the body.
+//! ViewportChrome: frozen top-bar telemetry and composer defaults for one
+//! prompt or overlay session, collected once so keystrokes never re-scan PATH.
 
 use crate::contracts::Harness;
 use crate::tui::home;
 use crate::tui::input::Indicator;
-use crate::tui::screen::Draft;
+use crate::tui::screen::{paint, Draft, Role};
 use std::path::Path;
 
-/// The frozen frame chrome for one prompt session: what does not change while
-/// keys edit the line or scroll the body.
 pub struct ViewportState {
     pub header: String,
     pub cwd: String,
     pub tagline: String,
+    pub active: String,
+    pub debug: bool,
     pub prefix: String,
     pub prefix_cells: usize,
 }
@@ -30,8 +28,6 @@ impl ViewportState {
         Self::from_overview(indicator, &o, state_home)
     }
 
-    /// Reuse an already-collected readiness set so opening the picker never
-    /// scans PATH and diagnostics twice in the same millisecond.
     pub fn from_ready(
         indicator: &Indicator,
         harnesses: &[Harness],
@@ -44,30 +40,51 @@ impl ViewportState {
     }
 
     fn from_overview(indicator: &Indicator, o: &home::Overview, state_home: &Path) -> Self {
-        let prefix = indicator.render(true);
+        let prefix = format!("{} ", paint(Role::Accent, "❯"));
+        let tagline = format!(
+            "{}{}",
+            crate::tui::screen::tagline(&o.name, o.ready, o.total, gate(state_home).as_deref()),
+            home::retirement_telemetry(o)
+        );
         Self {
             header: home::header(o),
             cwd: o.cwd.clone(),
-            tagline: crate::tui::screen::tagline(
-                &o.name,
-                o.ready,
-                o.total,
-                gate(state_home).as_deref(),
-            ),
+            tagline,
+            active: o.name.clone(),
+            debug: indicator.debug,
             prefix_cells: crate::tui::screen::visible_width(&prefix) + 1,
             prefix,
         }
     }
 
-    pub fn base_draft(&self, hint: &str, body: &[String], bottom: bool) -> Draft {
+    pub fn composer_context(&self) -> String {
+        let (dot, role) = if self.active == "none" {
+            (paint(Role::Dim, "○"), Role::Dim)
+        } else {
+            (paint(Role::Ok, "●"), Role::Accent)
+        };
+        let dbg = if self.debug {
+            format!(" {}", paint(Role::Warn, "debug"))
+        } else {
+            String::new()
+        };
+        format!("{dot} {}{dbg}", paint(role, &self.active))
+    }
+
+    pub fn base_draft(&self, section: &str, hint: &str, body: &[String], bottom: bool) -> Draft {
         Draft {
             header: self.header.clone(),
             cwd: self.cwd.clone(),
             tagline: self.tagline.clone(),
+            section: section.to_string(),
             body: body.to_vec(),
+            composer_left: self.composer_context(),
+            composer_right: paint(Role::Dim, "INSERT"),
+            composer_role: Role::Rule,
             prompt: self.prefix.clone(),
             offset: 0,
             hint: hint.to_string(),
+            footer_right: crate::tui::screen::active_theme().to_string(),
             bottom,
         }
     }
