@@ -52,7 +52,7 @@ pub fn run(session: &mut Session<'_>, bottom: bool) -> PromptResult {
             }
             Flow::Palette => match cmd_palette_run::open(session.state) {
                 PalettePick::Run(cmd) => {
-                    save_draft(&editor, false, session.draft);
+                    save_draft(&editor, mode == Mode::Normal, session.draft);
                     return PromptResult::Input(cmd);
                 }
                 PalettePick::Prefill(text) => {
@@ -62,7 +62,7 @@ pub fn run(session: &mut Session<'_>, bottom: bool) -> PromptResult {
                 PalettePick::Closed => {}
             },
             Flow::Submit(line) => {
-                save_draft(&editor, false, session.draft);
+                save_draft(&editor, mode == Mode::Normal, session.draft);
                 return PromptResult::Input(line);
             }
             Flow::Dead => return PromptResult::Dead,

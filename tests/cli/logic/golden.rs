@@ -22,7 +22,8 @@ pub fn normalize(rows: &[String], fixture_root: &str) -> Vec<String> {
         .map(|row| {
             let row = row
                 .trim_end()
-                .replace(&terminal_jarvis::catalog::today_utc(), "<verified-at>");
+                .replace(&terminal_jarvis::catalog::today_utc(), "<verified-at>")
+                .replace(crate::structs::catalog::platform(), "<platform>");
             let row = row.replace(env!("CARGO_MANIFEST_DIR"), "<repo>");
             let row = row.replace(fixture_root, "<fixture>");
             let row = if home.is_empty() {
