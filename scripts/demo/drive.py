@@ -6,10 +6,11 @@ and the child's output is copied straight to the terminal foot gave us.
 The sequence mirrors scripts/demo/tui.tape. The recorder places the window and
 then touches TJ_DEMO_GO; only *then* is the tui started, because a tui that
 boots while the window is still tiled measures the tiled geometry and composes
-frames the placed window then clips. It touches TJ_DEMO_DONE once the last step
-has settled, so the recorder can stop at a known point.
+frames the placed window then clips. It records the exact pre-fork timestamp to
+TJ_DEMO_BOOT so the recorder trims right before the prism-bloom intro animation,
+and touches TJ_DEMO_DONE once the last step has settled.
 
-`--timing` prints the offsets the recorder needs to trim the capture.
+`--timing` prints the flow duration the recorder needs to trim the capture.
 
 usage: drive.py <repo> <tui-binary> | drive.py --timing
 """
@@ -17,36 +18,43 @@ import fcntl
 import os
 import pty
 import select
-import signal
 import struct
 import sys
 import tempfile
 import termios
 import time
 
-# (settle before the step, keystrokes). These mirror scripts/demo/tui.tape's
-# Sleeps exactly, so the two candidates read at the same pace; the keystrokes
-# are typed a little slower than a paste so the command line is legible.
+# (settle before the step, keystrokes). Mirrors scripts/demo/tui.tape beat for
+# beat; keystrokes are typed at a natural pace so the command bar stays legible.
 STEPS = [
-    (1.5, None),  # 1. boot: the first-boot primer
-    (0.0, "list\n"),  # 2. the fleet picker
-    (2.5, "status\n"),  # 3. readiness dashboard
-    (2.5, "show codex\n"),  # 4. harness details
-    (2.5, "codex\n"),  # 5. the switch: the header leaves "ACTIVE none"
-    (2.5, "plan codex headless\n"),  # 6. a preview, not a run
-    (2.5, "run codex -- --version\n"),  # 7. the guard refuses, by design
-    (3.0, "/theme solarized\n"),  # 8. a named theme
-    (2.5, "help\n"),  # 9. the command surface
-    (2.5, "\x1b"),  # 10. Esc for NORMAL
-    (1.0, "j"),  #      j/k scroll the help table
-    (0.6, "j"),
-    (0.6, "k"),
-    (0.6, "i"),  #      i returns to Insert
-    (0.8, "home\n"),  # 11. leave the frame settled on the primer
-    (3.0, None),
+    (2.3, "list\n"),                   # 1. prism-bloom boot -> Command Center -> Fleet Picker
+    (1.2, "\x1b[B"),                   # 2. arrow down in Fleet Picker (Inspector updates live)
+    (0.45, "\x1b[B"),
+    (0.55, "codex"),                   #    fuzzy-filter live (matches code + codex)
+    (0.6, "\x1b[B"),                   #    move selection to codex
+    (0.8, "\r"),                       #    Enter selects codex -> active harness switches
+    (1.8, "status\n"),                 # 3. Fleet Readiness dashboard (also registry still PNG)
+    (2.6, "show codex\n"),             # 4. centered harness detail card
+    (2.0, "plan codex headless\n"),    # 5. centered capability plan preview
+    (2.0, "\x0f"),                     # 6. ^O Command Palette
+    (1.1, "\x1b[B"),                   #    navigate grouped palette
+    (0.45, "\x1b[B"),
+    (0.55, "settings"),                #    fuzzy-filter palette to Settings & Labs
+    (0.9, "\r"),                       #    Enter launches Settings & Labs directly
+    (1.4, "\x1b[B"),                   # 7. browse feature & Labs flags
+    (0.55, "t"),                       #    live theme switch (default -> ember)
+    (1.2, "\x1b"),                     #    Esc closes Settings
+    (0.5, "run codex -- --version\n"), # 8. safety spine refuses unopted dangerous run
+    (2.2, "help\n"),                   # 9. 2-column command reference
+    (1.6, "\x1b"),                     # 10. Esc -> NORMAL mode scroll
+    (0.7, "j"),
+    (0.45, "j"),
+    (0.45, "k"),
+    (0.45, "i"),                       #     i -> back to INSERT
+    (0.5, "home\n"),                   # 11. settle cleanly on Command Center Home
+    (2.6, None),
 ]
-PER_CHAR = 0.05
-BOOT = 2.5
+PER_CHAR = 0.055
 CHILD_PID = None
 
 
@@ -74,8 +82,7 @@ def tty_raw(fd):
 
 
 def settle(want=2, pause=0.2, limit=6.0):
-    """The recorder floats and resizes the window after launch; wait until our
-    own terminal size holds still so the child is born at the final geometry."""
+    """Wait until the floating terminal size holds still before booting the tui."""
     last = None
     same = 0
     waited = 0.0
@@ -89,15 +96,21 @@ def settle(want=2, pause=0.2, limit=6.0):
 
 
 def schedule():
-    """Absolute (time, bytes) events, and how long the whole flow runs."""
+    """Absolute (time, bytes) events and total flow duration."""
     events = []
     t = 0.0
     for pause, keys in STEPS:
         t += pause
-        for char in keys or "":
-            events.append((t, char.encode()))
+        if not keys:
+            continue
+        if keys.startswith("\x1b["):
+            events.append((t, keys.encode()))
             t += PER_CHAR
-    return events, t + STEPS[-1][0]
+        else:
+            for char in keys:
+                events.append((t, char.encode()))
+                t += PER_CHAR
+    return events, t
 
 
 def wait_for(path, timeout):
@@ -109,7 +122,7 @@ def wait_for(path, timeout):
     return True
 
 
-def pump(fd, events, done_path):
+def pump(fd, events, total, done_path):
     events = list(events)
     start = time.monotonic()
     while True:
@@ -117,9 +130,9 @@ def pump(fd, events, done_path):
         while events and events[0][0] <= now:
             _, data = events.pop(0)
             os.write(fd, data)
-        if not events and not os.path.exists(done_path):
+        if not events and now >= total and not os.path.exists(done_path):
             open(done_path, "w").close()
-        ready, _, _ = select.select([fd], [], [], 0.01)
+        ready, _, _ = select.select([fd], [], [], 0.005)
         if not ready:
             continue
         try:
@@ -135,17 +148,24 @@ def main():
     global CHILD_PID
     if len(sys.argv) > 1 and sys.argv[1] == "--timing":
         _, flow = schedule()
-        print(f"BOOT {BOOT + 0.5:.2f}")
         print(f"FLOW {flow:.2f}")
         return 0
     repo, binary = sys.argv[1], sys.argv[2]
     go = os.environ.get("TJ_DEMO_GO", "/tmp/tj-demo-go")
     done = os.environ.get("TJ_DEMO_DONE", "/tmp/tj-demo-done")
+    boot_ts = os.environ.get("TJ_DEMO_BOOT")
+    size_out = os.environ.get("TJ_DEMO_SIZE")
     tty_raw(1)
     if not wait_for(go, 180):
         os.write(2, b"drive: the recorder never signalled go\n")
         return 1
     size = settle()
+    if size_out:
+        with open(size_out, "w") as f:
+            f.write(f"{size[0]}x{size[1]}\n")
+    if boot_ts:
+        with open(boot_ts, "w") as f:
+            f.write(f"{time.time():.6f}\n")
     pid, fd = pty.fork()
     if pid == 0:
         apply_size(0, size)
@@ -153,9 +173,8 @@ def main():
         os.environ["TERMINAL_JARVIS_HOME"] = tempfile.mkdtemp(prefix="tj-demo-")
         os.execv(binary, [binary, "tui"])
     CHILD_PID = pid
-    time.sleep(BOOT)
-    events, _ = schedule()
-    pump(fd, events, done)
+    events, total = schedule()
+    pump(fd, events, total, done)
     return 0
 
 

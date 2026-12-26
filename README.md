@@ -19,7 +19,7 @@
 [![Docs](https://img.shields.io/badge/docs-latest-blue.svg?style=flat-square)](https://github.com/BA-CalderonMorales/terminal-jarvis/blob/main/docs/index.md)
 [![Coverage](https://img.shields.io/badge/coverage-report-green.svg?style=flat-square)](https://github.com/BA-CalderonMorales/terminal-jarvis/actions/workflows/ci.yml?query=branch%3Adevelop)
 
-<img src="docs/demo-tui.gif" alt="Terminal Jarvis running in a terminal window on an Omarchy desktop: listing the harness fleet, switching the active harness to codex, previewing a headless plan, refusing a dangerous run, and changing theme" width="100%">
+<img src="docs/demo-tui.gif" alt="Terminal Jarvis Command Center running in a terminal window on an Omarchy desktop: prism-bloom boot intro, interactive fleet picker with fuzzy filter, switching active harness to codex, readiness dashboard, capability plan preview, command palette, settings & Labs with live ember theme switch, safety guard refusal, and vim-mode help" width="100%">
 
 <i>A real session, captured on an Omarchy desktop with
 <a href="https://github.com/BA-CalderonMorales/terminal-jarvis/blob/main/scripts/demo/record-omarchy.sh">scripts/demo/record-omarchy.sh</a>
