@@ -74,7 +74,7 @@ pub fn choose(
         let hint = if picker.filter.is_empty() {
             HINT.to_string()
         } else {
-            format!("{}/{} · {HINT}", picker.shown().len(), harnesses.len())
+            format!("{}/{} {HINT}", picker.shown().len(), harnesses.len())
         };
         let mut draft = state.base_draft(&hint, &rows, false);
         draft.offset = picker.offset(size.body_rows());

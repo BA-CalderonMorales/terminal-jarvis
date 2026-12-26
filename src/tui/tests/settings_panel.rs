@@ -83,5 +83,5 @@ fn notice_stays_visible_at_compact_80x11_window() {
     assert!(panel.notice.contains("TJ_FLAG_FLAG_A"));
     let win = panel.window(80, 8);
     assert!(win.len() <= 8, "{}", win.len());
-    assert!(win.join("\n").contains("TJ_FLAG_FLAG_A"), "{win:?}");
+    assert!(win.join("\n").contains(&panel.notice), "{win:?}");
 }
