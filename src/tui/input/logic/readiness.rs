@@ -5,8 +5,9 @@
 
 use std::time::Duration;
 
-/// The tick a reader waits between resize checks.
-pub const TICK: Duration = Duration::from_millis(60);
+/// The tick a reader waits between resize checks. On Unix, SIGWINCH interrupts
+/// `poll(2)` immediately with EINTR, so a calm tick keeps idle CPU near zero.
+pub const TICK: Duration = Duration::from_millis(250);
 
 /// Blocks until stdin has a byte or a resize lands. `false` means a resize:
 /// the caller bails out of its read so the frame loop can repaint.

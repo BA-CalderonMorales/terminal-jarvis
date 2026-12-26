@@ -10,8 +10,8 @@ pub fn text() -> String {
             "Open the interactive harness switcher".into(),
         ],
         vec![
-            "list | show <harness> | check".into(),
-            "Inspect harnesses and readiness".into(),
+            "list | graveyard | show <h> | check".into(),
+            "Inspect harnesses, retirements, and readiness".into(),
         ],
         vec![
             "use <harness> | current".into(),
@@ -22,20 +22,58 @@ pub fn text() -> String {
             "Preview a command without running it".into(),
         ],
         vec![
-            "run | install | update <harness>".into(),
-            "Execute a harness capability".into(),
+            "run | install | uninstall | update".into(),
+            "Execute or manage a harness capability".into(),
         ],
         vec![
             "auth | config | cache | security".into(),
             "Inspect local setup and security posture".into(),
         ],
         vec![
-            "gate [status|enable|disable|run]".into(),
-            "Control the optional Trivy gate".into(),
+            "gate [status|list|enable|disable|run]".into(),
+            "Control optional local security gates".into(),
+        ],
+        vec![
+            "settings [list|set|reset]".into(),
+            "Toggle optional features and Labs flags".into(),
         ],
         vec![
             "version | --update [--dry-run]".into(),
             "Inspect or update Terminal Jarvis".into(),
+        ],
+    ];
+    let flags = vec![
+        vec![
+            "--plain".into(),
+            "Stable line-oriented output for automation".into(),
+        ],
+        vec!["--no-color".into(), "Disable terminal color".into()],
+        vec!["--json".into(), "Emit one versioned JSON document".into()],
+        vec![
+            "--verbose".into(),
+            "Expand check or version diagnostics".into(),
+        ],
+        vec![
+            "--dry-run".into(),
+            "Preview lifecycle operations without effects".into(),
+        ],
+        vec![
+            "--no-input".into(),
+            "Guarantee that no prompt is opened".into(),
+        ],
+        vec![
+            "--confirm=OP:TARGET".into(),
+            "Bind noninteractive intent".into(),
+        ],
+        vec![
+            "--allow-dangerous".into(),
+            "Separately opt in to dangerous execution".into(),
+        ],
+        vec!["--".into(), "Forward following flags to a child".into()],
+        vec!["--info".into(), "Show version provenance".into()],
+        vec![
+            "--update --dry-run".into(),
+            "Print the selected package-manager command".into(),
         ],
     ];
     let mut out = style::banner(
@@ -44,34 +82,7 @@ pub fn text() -> String {
     );
     out.push_str(&table::render("Commands", &["COMMAND", "PURPOSE"], &rows));
     out.push('\n');
-    out.push_str(&table::fields(
-        "Global Flags",
-        &[
-            (
-                "--PLAIN",
-                "Stable line-oriented output for automation".into(),
-            ),
-            ("--NO-COLOR", "Disable terminal color".into()),
-            ("--JSON", "Emit one versioned JSON document".into()),
-            ("--VERBOSE", "Expand check or version diagnostics".into()),
-            (
-                "--DRY-RUN",
-                "Preview lifecycle operations without effects".into(),
-            ),
-            ("--NO-INPUT", "Guarantee that no prompt is opened".into()),
-            ("--CONFIRM=OP:TARGET", "Bind noninteractive intent".into()),
-            (
-                "--ALLOW-DANGEROUS",
-                "Separately opt in to dangerous execution".into(),
-            ),
-            ("--", "Forward following flags to a child".into()),
-            ("--INFO", "Show version provenance".into()),
-            (
-                "--UPDATE --DRY-RUN",
-                "Print the selected package-manager command".into(),
-            ),
-        ],
-    ));
-    out.push_str("\nExamples\n  terminal-jarvis tui\n  terminal-jarvis use opencode\n  terminal-jarvis plan codex headless\n  terminal-jarvis gate enable trivy\n");
+    out.push_str(&table::render("Global Flags", &["FLAG", "PURPOSE"], &flags));
+    out.push_str("\nExamples\n  terminal-jarvis tui\n  terminal-jarvis use opencode\n  terminal-jarvis plan codex headless\n  terminal-jarvis settings\n  terminal-jarvis gate enable trivy\n");
     out
 }

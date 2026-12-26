@@ -37,8 +37,18 @@ pub(super) fn floors(headers: &[&str], rows: &[Vec<String>]) -> Vec<usize> {
 fn longest_token(value: &str) -> usize {
     value
         .split_whitespace()
-        .flat_map(super::text::segments)
-        .map(|token| width(&token).min(MAX_FLOOR))
+        .map(|token| {
+            let w = width(token);
+            if w <= MAX_FLOOR {
+                w
+            } else {
+                super::text::segments(token)
+                    .into_iter()
+                    .map(|segment| width(&segment).min(MAX_FLOOR))
+                    .max()
+                    .unwrap_or(0)
+            }
+        })
         .max()
         .unwrap_or(0)
         .max(MIN_COLUMN)

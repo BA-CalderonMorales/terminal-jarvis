@@ -27,10 +27,27 @@ impl ViewportState {
         state_home: &Path,
     ) -> Self {
         let o = home::collect(harnesses, catalog_root, state_home);
+        Self::from_overview(indicator, &o, state_home)
+    }
+
+    /// Reuse an already-collected readiness set so opening the picker never
+    /// scans PATH and diagnostics twice in the same millisecond.
+    pub fn from_ready(
+        indicator: &Indicator,
+        harnesses: &[Harness],
+        active: Option<&str>,
+        ready: usize,
+        state_home: &Path,
+    ) -> Self {
+        let o = home::from_ready(harnesses, active, ready);
+        Self::from_overview(indicator, &o, state_home)
+    }
+
+    fn from_overview(indicator: &Indicator, o: &home::Overview, state_home: &Path) -> Self {
         let prefix = indicator.render(true);
         Self {
-            header: home::header(&o),
-            cwd: o.cwd,
+            header: home::header(o),
+            cwd: o.cwd.clone(),
             tagline: crate::tui::screen::tagline(
                 &o.name,
                 o.ready,

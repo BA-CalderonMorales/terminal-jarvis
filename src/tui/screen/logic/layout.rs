@@ -40,32 +40,29 @@ pub fn header(draft: &Draft, inner: usize, body_rows: usize, compact: bool) -> S
     fit(&finish(last, inner, compact), inner)
 }
 
-/// Labs `tui-pages` keeps initials and the verdict; the default keeps the tail.
+/// Labs `tui-pages` keeps initials and the verdict; the default keeps READY.
 fn narrow_clauses(core: &str) -> Vec<String> {
     if crate::flags::enabled("tui-pages") {
         super::layout_degrade::candidates(core)
     } else {
-        degraded(core)
+        super::layout_degrade::fallback(core)
     }
 }
 
-/// The merged header's tail clauses, shortest first: the verdict clause
-/// is the last " · " segment and outlives the title and active name.
-fn degraded(core: &str) -> Vec<String> {
-    let clauses: Vec<&str> = core.split(" · ").collect();
-    (1..clauses.len())
-        .map(|keep| clauses[clauses.len() - keep..].join(" · "))
-        .collect()
-}
-
-/// Centers+greys the header in the compact frame; flush in the roomy one.
+/// Centers+greys unstyled headers in compact frames; pre-styled lines keep
+/// their role colors so an inner reset never zebra-stripes the row.
 fn finish(line: &str, inner: usize, compact: bool) -> String {
     if !compact {
         return line.to_string();
     }
     let width = canvas::visible_width(line);
     let centered = format!("{}{line}", " ".repeat(inner.saturating_sub(width) / 2));
-    theme::dim(&modeline::pad(&centered, inner))
+    let padded = modeline::pad(&centered, inner);
+    if line.contains('\x1b') {
+        padded
+    } else {
+        theme::dim(&padded)
+    }
 }
 
 /// The status rule under the header: the fleet truth, then a dim rule to the

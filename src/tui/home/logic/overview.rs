@@ -25,6 +25,10 @@ pub fn collect(harnesses: &[Harness], catalog_root: &Path, state_home: &Path) ->
         .flatten()
         .map(|session| session.active_harness);
     let ready = readiness(harnesses, catalog_root, state_home, active.as_deref());
+    from_ready(harnesses, active.as_deref(), ready)
+}
+
+pub fn from_ready(harnesses: &[Harness], active: Option<&str>, ready: usize) -> Overview {
     let today = crate::catalog::today_utc();
     let retired = harnesses
         .iter()
@@ -35,7 +39,7 @@ pub fn collect(harnesses: &[Harness], catalog_root: &Path, state_home: &Path) ->
         .filter(|harness| harness.retirement_adjective(&today) == Some("retiring"))
         .count();
     Overview {
-        name: active.unwrap_or_else(|| "none".to_string()),
+        name: active.unwrap_or("none").to_string(),
         cwd: super::cwd_label(),
         ready,
         total: harnesses.len().saturating_sub(retired + retiring),

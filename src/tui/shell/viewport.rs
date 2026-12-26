@@ -12,7 +12,7 @@ pub fn welcome(harnesses: &[Harness], catalog_root: &Path, state_home: &Path) ->
     crate::tui::screen::welcome(&o.name, o.ready, o.total, inner)
 }
 
-pub use super::viewport_paint::paint;
+pub use super::viewport_paint::paint_with_state;
 
 #[allow(clippy::too_many_arguments)]
 pub fn prompt(
@@ -26,22 +26,13 @@ pub fn prompt(
     offset: &mut usize,
     bottom: bool,
 ) -> Option<String> {
-    paint(
-        indicator,
-        hint,
-        harnesses,
-        catalog_root,
-        state_home,
-        body,
-        *offset,
-        bottom,
-    );
     let state = super::viewport_chrome::ViewportState::collect(
         indicator,
         harnesses,
         catalog_root,
         state_home,
     );
+    paint_with_state(&state, hint, body, *offset, bottom);
     let names: Vec<String> = harnesses
         .iter()
         .map(|harness| harness.name.clone())

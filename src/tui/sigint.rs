@@ -1,16 +1,13 @@
-//! Sigint: scoped SIGINT handling. While a guarded action runs, children
-//! keep SIG_DFL (an agent dies on Ctrl+C; the shell survives; a stuck gate
-//! scanner is SIGKILLed outright). Idle Ctrl+C wipes the echoed `^C` and
-//! reprints the prompt prefix, suppressed in viewport mode. Std-only FFI.
-use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicUsize, Ordering};
+//! Sigint: scoped SIGINT handling with a fixed async-signal-safe prefix buffer.
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 static CHILD_RUNNING: AtomicBool = AtomicBool::new(false);
 #[cfg(unix)]
 static ANSI: AtomicBool = AtomicBool::new(false);
-static PREFIX: AtomicPtr<u8> = AtomicPtr::new(std::ptr::null_mut());
+const MAX_PREFIX: usize = 256;
+static mut PREFIX_BUF: [u8; MAX_PREFIX] = [0; MAX_PREFIX];
 static PREFIX_LEN: AtomicUsize = AtomicUsize::new(0);
 
-/// Marks the window where a child owns the terminal. Redraw only when false.
 pub fn child_running(running: bool) {
     CHILD_RUNNING.store(running, Ordering::Release);
 }
@@ -21,18 +18,25 @@ pub fn guarded<T>(body: impl FnOnce() -> T) -> T {
         ANSI.store(super::term::ansi_enabled(), Ordering::Relaxed);
         set_sigint(refresh as *const () as usize);
     }
-    let _resize = super::resize::watch(); // repaint on resize, not on the next key
+    let _resize = super::resize::watch();
     let result = body();
     #[cfg(unix)]
     set_sigint(SIG_DFL);
     result
 }
 
-/// Hands the handler the fully rendered prompt prefix (indicator, colored) so
-/// an idle Ctrl+C redraws the exact frame. The shell passes a leaked string.
-pub fn remember_prefix(prefix: &'static str) {
-    PREFIX_LEN.store(prefix.len(), Ordering::Release);
-    PREFIX.store(prefix.as_ptr() as *mut u8, Ordering::Release);
+pub fn remember_prefix(prefix: &str) {
+    let bytes = prefix.as_bytes();
+    let len = bytes.len().min(MAX_PREFIX);
+    PREFIX_LEN.store(0, Ordering::Release);
+    unsafe {
+        std::ptr::copy_nonoverlapping(
+            bytes.as_ptr(),
+            std::ptr::addr_of_mut!(PREFIX_BUF).cast(),
+            len,
+        );
+    }
+    PREFIX_LEN.store(len, Ordering::Release);
 }
 
 pub fn should_redraw(child_running: bool, ansi: bool) -> bool {
@@ -47,30 +51,22 @@ extern "C" fn refresh(_signum: i32) {
         }
         return;
     }
-    if !should_redraw(false, ANSI.load(Ordering::Relaxed)) {
-        return;
-    }
-    if crate::tui::screen::active() {
-        // The viewport owns its frame; erasing rows here would corrupt it.
+    if !should_redraw(false, ANSI.load(Ordering::Relaxed)) || crate::tui::screen::active() {
         return;
     }
     let _ = unsafe { raw_write(1, CORE_FRAME.as_ptr().cast(), CORE_FRAME.len()) };
     let len = PREFIX_LEN.load(Ordering::Acquire);
-    let prefix = PREFIX.load(Ordering::Acquire);
-    if len > 0 && !prefix.is_null() {
-        let _ = unsafe { raw_write(1, (prefix as *const u8).cast(), len) };
+    if len > 0 {
+        let _ = unsafe { raw_write(1, std::ptr::addr_of!(PREFIX_BUF).cast(), len) };
     }
 }
 
-/// The current gate scan's pid, or None when nothing is scanning. Killing
-/// the scanner outright beats trivy's multi-minute graceful shutdown.
 #[cfg(unix)]
 fn system_gate_pid() -> Option<i32> {
     let pid = crate::gates::active_child_pid();
     (pid > 0).then_some(pid)
 }
 
-/// Erase the echoed control character, then reprint the stored prefix.
 #[cfg(any(unix, test))]
 const CORE_FRAME: &[u8] = b"\r\x1b[2K";
 
@@ -90,9 +86,7 @@ const SIG_DFL: usize = 0;
 
 #[cfg(unix)]
 fn set_sigint(handler: usize) {
-    unsafe {
-        signal(SIGINT, handler);
-    }
+    unsafe { signal(SIGINT, handler) };
 }
 
 #[cfg(test)]

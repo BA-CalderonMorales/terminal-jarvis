@@ -24,7 +24,7 @@ use crate::security;
 pub use catalog::list_on;
 pub use catalog::{list, plan, plan_with_extra, plan_with_extra_on};
 pub use detail::show;
-pub use diagnostics::diagnostics;
+pub use diagnostics::{diagnostics, diagnostics_summary};
 pub use graveyard::graveyard;
 pub use readiness::is_harness_ready;
 pub use session::{current, help, selected};

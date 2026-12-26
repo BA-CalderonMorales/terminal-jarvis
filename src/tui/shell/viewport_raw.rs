@@ -31,6 +31,9 @@ pub fn run(session: &mut Session<'_>, bottom: bool) -> Option<String> {
         let tail = editor.tail_view(session.state.prefix_cells, size.inner_cols());
         // The modeline drops a hint that will not fit beside the badge.
         let hint = match mode {
+            Mode::Normal if size.inner_cols() >= 122 => {
+                "esc or i to type · l list · s status · , settings · ? help · q quit"
+            }
             Mode::Normal => "esc or i to type",
             Mode::Insert => session.hint,
         };

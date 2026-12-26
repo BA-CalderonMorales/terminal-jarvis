@@ -29,3 +29,13 @@ fn clipped_lines_never_exceed_cols(line: String, ansi: bool, cols: u8) -> bool {
     };
     visible_width(&clip_line(&candidate, cols)) <= cols
 }
+
+#[test]
+fn fit_emits_single_ellipsis_and_clip_resets_ansi() {
+    let fitted = fit("abcdefghijklmnopqrstuvwxyz", 10);
+    assert!(!fitted.contains("……"), "double ellipsis: {fitted}");
+    assert!(fitted.ends_with('…'), "{fitted}");
+    let clipped = clip_line("\x1b[1;36mhello world\x1b[0m", 6);
+    assert!(clipped.ends_with("…\x1b[0m"), "missing reset: {clipped:?}");
+    assert!(visible_width(&clipped) <= 6);
+}

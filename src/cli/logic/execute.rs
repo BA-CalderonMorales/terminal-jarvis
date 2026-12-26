@@ -67,11 +67,12 @@ pub fn run(parsed: args::Parsed, catalog_root: &Path, home: &Path) -> error::Res
             report.concise()
         };
         let document = format!("{}\n", display.json());
-        return Ok(Response::document(
-            report.exit_code(),
-            output::diagnostics(&display),
-            document,
-        ));
+        let text = if options.verbose {
+            output::diagnostics(&display)
+        } else {
+            output::diagnostics_summary(&display)
+        };
+        return Ok(Response::document(report.exit_code(), text, document));
     }
     if options.output == args::OutputMode::Json {
         if let Some(document) = json_catalog::document(&action, &harnesses, home) {

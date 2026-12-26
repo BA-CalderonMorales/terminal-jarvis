@@ -26,6 +26,7 @@ fn an_empty_filter_says_why_and_how_to_leave_when_the_flag_is_on() {
     let rows = painted(&no_match(&harnesses), 60);
     assert_eq!(rows.len(), 2, "{rows:?}");
     assert!(rows[0].contains("No agents match this filter"));
+    assert!(rows[0].contains("zzz-no-agent"), "{rows:?}");
     assert!(rows[1].contains("Ctrl+U clears") && rows[1].contains("Esc closes"));
     assert!(rows.iter().all(|row| visible_width(row) <= 60));
 }

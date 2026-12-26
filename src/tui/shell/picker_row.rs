@@ -4,6 +4,7 @@
 
 use super::super::Picker;
 use crate::contracts::Harness;
+use crate::tui::screen::{paint, Role};
 
 pub(super) use crate::tui::switcher::CHIP;
 pub(super) const CURRENT: &str = "  (current)";
@@ -16,24 +17,39 @@ impl<'a> Picker<'a> {
         harness: &Harness,
         chip: Option<&str>,
         room: Option<usize>,
+        focused: bool,
     ) -> String {
-        let marker = if self.active.as_deref() == Some(harness.name.as_str()) {
-            CURRENT
+        let is_active = self.active.as_deref() == Some(harness.name.as_str());
+        let marker = if is_active {
+            paint(Role::Accent, CURRENT)
         } else {
-            ""
+            String::new()
         };
         let description = match room {
-            Some(room) => format!(
-                "  {}",
-                crate::tui::switcher::clip(&harness.description, room)
-            ),
+            Some(room) => {
+                let text = crate::tui::switcher::clip(&harness.description, room);
+                let role = if focused { Role::Value } else { Role::Dim };
+                format!("  {}", paint(role, &text))
+            }
             None => String::new(),
         };
-        let name = crate::tui::switcher::clip(&harness.name, name_width);
+        let raw_name = crate::tui::switcher::clip(&harness.name, name_width);
         let padding =
-            " ".repeat(name_width.saturating_sub(crate::tui::screen::visible_width(&name)));
+            " ".repeat(name_width.saturating_sub(crate::tui::screen::visible_width(&raw_name)));
+        let name = if focused {
+            paint(Role::Title, &raw_name)
+        } else {
+            raw_name
+        };
         let chip = chip
-            .map(|label| format!("  {label:<CHIP$}"))
+            .map(|label| {
+                let role = match label {
+                    "[ready]" => Role::Ok,
+                    "[sunset]" => Role::Warn,
+                    _ => Role::Dim,
+                };
+                format!("  {}", paint(role, &format!("{label:<CHIP$}")))
+            })
             .unwrap_or_default();
         format!("{index:>2}  {name}{padding}{chip}{description}{marker}")
     }

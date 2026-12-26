@@ -34,24 +34,25 @@ pub fn header(o: &Overview) -> String {
         paint(Role::Accent, &o.name),
         paint(Role::Dim, "READY"),
         paint(ready_role, &format!("{}/{} ready", o.ready, o.total)),
-        if o.retired + o.retiring == 0 {
-            String::new()
-        } else {
-            format!(
-                " · {} {}",
-                paint(Role::Dim, "RETIRED"),
-                paint(Role::Warn, &format!("{}{}", o.retired, retiring_clause(o)))
-            )
-        }
+        retirement_banner(o, |l| paint(Role::Dim, l), |v| paint(Role::Warn, v))
     )
 }
 
-/// `· 1 retiring` after the retired count, empty when nothing is scheduled.
-fn retiring_clause(o: &Overview) -> String {
-    if o.retiring == 0 {
-        String::new()
-    } else {
-        format!(" · {} retiring", o.retiring)
+/// Omits zero counts so a scheduled retirement never renders as `RETIRED 0`.
+fn retirement_banner(
+    o: &Overview,
+    dim: impl Fn(&str) -> String,
+    warn: impl Fn(&str) -> String,
+) -> String {
+    match (o.retired, o.retiring) {
+        (0, 0) => String::new(),
+        (retired, 0) => format!(" · {} {}", dim("RETIRED"), warn(&retired.to_string())),
+        (0, retiring) => format!(" · {} {}", dim("RETIRING"), warn(&retiring.to_string())),
+        (retired, retiring) => format!(
+            " · {} {}",
+            dim("RETIRED"),
+            warn(&format!("{retired} · {retiring} retiring"))
+        ),
     }
 }
 
@@ -75,14 +76,22 @@ pub fn styled(o: &Overview) -> String {
         o.cwd,
         style::label("READY"),
         verdict(o),
-        if o.retired + o.retiring == 0 {
-            String::new()
-        } else {
-            format!(
-                " · {} {}",
-                style::label("RETIRED"),
-                style::warning(&format!("{}{}", o.retired, retiring_clause(o)))
-            )
-        }
+        retirement_banner(o, style::label, style::warning)
     )
+}
+
+#[cfg(test)]
+#[test]
+fn retiring_only_banner_never_prints_retired_zero() {
+    let o = Overview {
+        name: "none".into(),
+        cwd: "~".into(),
+        ready: 1,
+        total: 2,
+        retired: 0,
+        retiring: 1,
+    };
+    let line = header(&o);
+    assert!(line.contains("RETIRING"), "{line}");
+    assert!(!line.contains("RETIRED 0"), "{line}");
 }

@@ -11,8 +11,13 @@ pub fn painted(picker: &Picker<'_>, inner: usize) -> Vec<String> {
     if !picker.shown().is_empty() || !crate::flags::enabled("tui-pages") {
         return picker.rows(inner);
     }
+    let heading = if picker.filter.is_empty() {
+        "No agents match this filter".to_string()
+    } else {
+        format!("No agents match this filter: \"{}\"", picker.filter)
+    };
     [
-        paint(Role::Title, "No agents match this filter"),
+        paint(Role::Title, &heading),
         paint(Role::Dim, "Backspace edits · Ctrl+U clears · Esc closes"),
     ]
     .iter()

@@ -31,49 +31,60 @@ fn grouped() -> Vec<(&'static str, Vec<Row>)> {
 
 pub fn text(inner: usize) -> String {
     let groups = grouped();
-    let all = || groups.iter().flat_map(|(_, rows)| rows.iter());
-    let cmd_w = all()
-        .map(|(command, _)| command.chars().count())
-        .max()
-        .unwrap_or(0);
-    let purpose_w = all()
-        .map(|(_, purpose)| purpose.chars().count())
-        .max()
-        .unwrap_or(0);
+    let max_len = |f: fn(&Row) -> &str| {
+        groups
+            .iter()
+            .flat_map(|(_, r)| r)
+            .map(|r| f(r).chars().count())
+            .max()
+            .unwrap_or(0)
+    };
+    let (cmd_w, purpose_w) = (max_len(|r| r.0), max_len(|r| r.1));
     let wide = inner >= 2 + cmd_w + 2 + purpose_w;
+    let stack = !wide && inner >= 56;
     let width = inner.min(88);
     let key_w = KEYS
         .iter()
-        .map(|(key, _)| key.chars().count())
+        .map(|(k, _)| k.chars().count())
         .max()
         .unwrap_or(0);
     let mut body = format!("{}\n", section("Keys", Role::Title, width));
-    for (key, purpose) in KEYS {
-        body.push_str(&grouped_row(key, purpose, key_w, wide, inner));
+    for (k, p) in KEYS {
+        body.push_str(&grouped_row(k, p, key_w, wide, stack, inner));
     }
     for (title, rows) in &groups {
         body.push_str(&format!("\n{}\n", section(title, Role::Accent, width)));
-        for (command, purpose) in rows {
-            body.push_str(&grouped_row(command, purpose, cmd_w, wide, inner));
+        for (c, p) in rows {
+            body.push_str(&grouped_row(c, p, cmd_w, wide, stack, inner));
         }
     }
-    let footer = "installs and runs pass the Trivy gate";
+    let footer = if crate::flags::enabled("scanner-choice") {
+        "installs and runs pass the active security gate"
+    } else {
+        "installs and runs pass the Trivy gate"
+    };
     body.push_str(&format!("\n  {}\n", paint(Role::Dim, footer)));
     body
 }
 
-/// One row: the command padded into its column beside the purpose when the
-/// frame is wide; the command alone, clipped to the frame, otherwise.
-fn grouped_row(command: &str, purpose: &str, cmd_w: usize, wide: bool, inner: usize) -> String {
+/// One row: two-column when wide; stacked on medium frames so purposes survive;
+/// command only when narrow.
+fn grouped_row(cmd: &str, desc: &str, w: usize, wide: bool, stack: bool, inner: usize) -> String {
     if wide {
+        let label = paint(Role::Label, &format!("{cmd:<w$}"));
+        format!("  {label}  {}\n", paint(Role::Value, desc))
+    } else if stack {
+        let fitted = clip_line(desc, inner.saturating_sub(4));
         format!(
-            "  {}  {}\n",
-            paint(Role::Label, &format!("{command:<cmd_w$}")),
-            paint(Role::Value, purpose)
+            "  {}\n    {}\n",
+            paint(Role::Label, cmd),
+            paint(Role::Dim, &fitted)
         )
     } else {
-        let fitted = clip_line(command, inner.saturating_sub(2));
-        format!("  {}\n", paint(Role::Label, &fitted))
+        format!(
+            "  {}\n",
+            paint(Role::Label, &clip_line(cmd, inner.saturating_sub(2)))
+        )
     }
 }
 

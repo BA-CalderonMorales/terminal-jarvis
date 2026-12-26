@@ -6,6 +6,9 @@ use crate::tui::screen::{paint, Role};
 use std::io::Write;
 use std::path::Path;
 
+#[path = "settings_run.rs"]
+mod settings_run;
+
 /// The harness a run/direct action targets, when its binary is missing.
 fn missing_target(action: &crate::cli::args::Action, harnesses: &[Harness]) -> Option<String> {
     let name = match action {
@@ -77,6 +80,12 @@ pub fn run(
                 "{}",
                 super::status::render(harnesses, catalog_root, state_home)
             );
+            false
+        }
+        crate::cli::args::Action::Settings(ref words)
+            if words.is_empty() || words.as_slice() == ["list"] =>
+        {
+            settings_run::open(out, options, harnesses, catalog_root, state_home);
             false
         }
         action => super::session::run(out, action, options, harnesses, catalog_root, state_home),
