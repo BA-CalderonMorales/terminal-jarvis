@@ -1,24 +1,24 @@
-            Terminal Jarvis · ACTIVE fixture · READY 1/1 ready · /
-─ gate acceptance · active fixture · fleet all 1 ready ───────────────────────
+ ◆ Terminal Jarvis <version> · /           ● fixture · 1/1 ready · gate:acceptance
+ ─ Plan ───────────────────────────────────────────────────────────────────────
+
+ Plan: fixture headless
+
+ the facts ────────────────────────────────────────────────────────────────────
+   summary     Disposable fixture capability
+   support     expected
+   evidence    deterministic
+   effect      read-only network=false interaction=noninteractive
+   platforms   linux-x64-gnu
+   executable  fixture-child
+   source      internal:test
+   verified    <verified-at> (fresh)
+
+ the command ──────────────────────────────────────────────────────────────────
+   command      fixture-child
+   environment  no API key required
+   intent       none
 
 
-
-      Plan: fixture headless
-        the facts
-          summary    Disposable fixture capability
-          support    expected
-          evidence   deterministic
-          effect     read-only network=false interaction=noninteractive
-          platforms  linux-x64-gnu
-          executable fixture-child
-          source     internal:test
-          verified   <verified-at> (fresh)
-
-        the command
-          command     fixture-child
-          environment no API key required
-          intent      none
-
-
-
-[>_]::[tj:<version>]::[harness:fixture]:
+ ─ ● fixture ───────────────────────────────────────────────────────── INSERT ─
+ ❯
+ ^O palette · ^P agents · ^T theme · tab complete · esc mode · ? help   default

@@ -15,18 +15,17 @@ fn the_badge_shows_the_active_harness_and_version() {
         screen::render(&bytes).displayed()
     );
     let screen = screen::render(&bytes);
-    let badge = format!("[>_]::[tj:{VERSION}]::[harness:fixture]:");
     assert!(
-        screen.contains(&badge),
-        "badge missing in:\n{}",
+        screen.lines().iter().any(|l| l.contains("Terminal Jarvis")
+            && l.contains(VERSION)
+            && l.contains("fixture")
+            && l.contains("ready")),
+        "top bar missing identity/active/ready:\n{}",
         screen.lines().join("\n")
     );
     assert!(
-        screen
-            .lines()
-            .iter()
-            .any(|line| line.contains("Terminal Jarvis") && line.contains("ACTIVE")),
-        "the status row belongs on the title line:\n{}",
+        screen.contains("❯"),
+        "composer prompt missing:\n{}",
         screen.lines().join("\n")
     );
 }
@@ -49,8 +48,8 @@ fn idle_ctrl_c_keeps_the_session_and_typing_clean() {
     assert_eq!(status.code(), Some(0), "idle Ctrl+C must not kill the tui");
     let screen = screen::render(&bytes);
     assert!(
-        screen.contains("[>_]::[tj:"),
-        "the prompt did not survive Ctrl+C:\n{}",
+        screen.contains("❯"),
+        "the composer prompt did not survive Ctrl+C:\n{}",
         screen.displayed()
     );
 }

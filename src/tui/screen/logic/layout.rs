@@ -1,97 +1,100 @@
-//! Layout: the frame's row builders -- header, rule, body rows, prompt.
-//! The header degrades by segment priority on narrow terminals: the
-//! readiness verdict survives, the brand tagline dies first, then the cwd,
-//! then the title and active-harness clause -- never a cut mid-segment.
+//! Layout: top telemetry bar, hairline breadcrumb rule, and composer hairline.
 
-use super::canvas::{self, fit};
-use super::modeline;
-use super::roles::Role;
-use super::sanitize;
-use super::scroll;
-use super::theme;
-use super::Draft;
+use super::{
+    canvas::{self, fit},
+    layout_degrade as degrade, modeline,
+    roles::Role,
+    sanitize, scroll, theme, Draft,
+};
 
-/// The header row: compact centers+greys it; roomy yields the cwd, then the
-/// brand tagline; at inner <= 40 whole header clauses drop until the verdict
-/// is the last thing standing.
-pub fn header(draft: &Draft, inner: usize, body_rows: usize, compact: bool) -> String {
-    let badge = scroll::badge(draft.offset, draft.body.len(), body_rows);
-    let badge = if badge.is_empty() {
-        badge
+pub fn header(draft: &Draft, inner: usize) -> String {
+    let left_raw = sanitize::keep_color(&draft.header);
+    let cwd = if draft.cwd.is_empty() {
+        String::new()
     } else {
-        format!(" {badge}")
+        theme::paint(Role::Dim, &sanitize::keep_color(&draft.cwd))
     };
-    let badge_width = canvas::visible_width(&badge);
-    let core = sanitize::keep_color(&draft.header);
-    let cwd = format!(" · {}", sanitize::keep_color(&draft.cwd));
-    // The working directory is live signal and rides the header; the status
-    // rule below owns the fleet truth, so the header never repeats it.
-    let mut candidates = vec![format!("{core}{cwd}")];
-    candidates.push(core.clone());
-    if inner <= 40 {
-        candidates.extend(narrow_clauses(&core));
-    }
-    for candidate in &candidates {
-        if canvas::visible_width(candidate) + badge_width <= inner {
-            return finish(candidate, inner, compact);
+    let lefts = degrade::left_candidates(&left_raw, &cwd);
+    let rights = degrade::right_candidates(&sanitize::keep_color(&draft.tagline));
+    for right in &rights {
+        for left in &lefts {
+            let (lw, rw) = (canvas::visible_width(left), canvas::visible_width(right));
+            if !right.is_empty() && lw + rw + 2 <= inner {
+                return format!("{left}{}{right}", " ".repeat(inner - lw - rw));
+            }
         }
     }
-    let last = candidates.last().expect("candidates never empty");
-    fit(&finish(last, inner, compact), inner)
+    if let Some(r) = rights
+        .iter()
+        .find(|r| !r.is_empty() && canvas::visible_width(r) <= inner)
+    {
+        return modeline::pad(r, inner);
+    }
+    modeline::pad(&fit(lefts.last().map_or("", String::as_str), inner), inner)
 }
 
-/// Labs `tui-pages` keeps initials and the verdict; the default keeps READY.
-fn narrow_clauses(core: &str) -> Vec<String> {
-    if crate::flags::enabled("tui-pages") {
-        super::layout_degrade::candidates(core)
-    } else {
-        super::layout_degrade::fallback(core)
-    }
+pub fn top_rule(draft: &Draft, inner: usize, body_rows: usize) -> String {
+    let badge = scroll::badge(draft.offset, draft.body.len(), body_rows);
+    let left = sanitize::keep_color(&draft.section);
+    let left = (!left.is_empty()).then(|| theme::paint(Role::Dim, &left));
+    let right = (!badge.is_empty()).then(|| theme::paint(Role::Accent, &badge));
+    titled_rule(left.as_deref(), right.as_deref(), Role::Rule, inner)
 }
 
-/// Centers+greys unstyled headers in compact frames; pre-styled lines keep
-/// their role colors so an inner reset never zebra-stripes the row.
-fn finish(line: &str, inner: usize, compact: bool) -> String {
-    if !compact {
-        return line.to_string();
-    }
-    let width = canvas::visible_width(line);
-    let centered = format!("{}{line}", " ".repeat(inner.saturating_sub(width) / 2));
-    let padded = modeline::pad(&centered, inner);
-    if line.contains('\x1b') {
-        padded
-    } else {
-        theme::dim(&padded)
-    }
-}
-
-/// The status rule under the header: the fleet truth, then a dim rule to the
-/// frame edge. A narrow terminal keeps the words and drops the ink.
-pub fn status_rule(tagline: &str, inner: usize) -> String {
-    let text = sanitize::keep_color(tagline);
-    let width = canvas::visible_width(&text);
-    if width + 3 > inner {
-        let fitted = fit(&text, inner);
-        return if text.contains('\x1b') {
-            format!("{fitted}\x1b[0m")
-        } else {
-            fitted
-        };
-    }
-    format!(
-        "{} {text} {}",
-        theme::paint(Role::Rule, "─"),
-        theme::paint(Role::Rule, &"─".repeat(inner - width - 3))
+pub fn composer_rule(draft: &Draft, inner: usize) -> String {
+    let l = sanitize::keep_color(&draft.composer_left);
+    let r = sanitize::keep_color(&draft.composer_right);
+    let left = (!l.is_empty()).then_some(l);
+    let right = (!r.is_empty()).then_some(r);
+    titled_rule(
+        left.as_deref(),
+        right.as_deref(),
+        draft.composer_role,
+        inner,
     )
 }
 
-pub use modeline::{pad, prompt};
+pub fn titled_rule(left: Option<&str>, right: Option<&str>, role: Role, inner: usize) -> String {
+    let (l, r) = (left.unwrap_or(""), right.unwrap_or(""));
+    let (lw, rw) = (canvas::visible_width(l), canvas::visible_width(r));
+    let rule = |n: usize| theme::paint(role, &"─".repeat(n));
+    if lw == 0 && rw == 0 {
+        return rule(inner);
+    }
+    if lw > 0 && rw > 0 && lw + rw + 8 <= inner {
+        return format!(
+            "{} {l} {} {r} {}",
+            rule(1),
+            rule(inner - lw - rw - 6),
+            rule(1)
+        );
+    }
+    if lw > 0 && lw + 4 <= inner {
+        return format!("{} {l} {}", rule(1), rule(inner - lw - 3));
+    }
+    if rw > 0 && rw + 4 <= inner {
+        return format!("{} {r} {}", rule(inner - rw - 3), rule(1));
+    }
+    let fitted = fit(if lw > 0 { l } else { r }, inner);
+    let safe = if fitted.contains('\x1b') {
+        format!("{fitted}\x1b[0m")
+    } else {
+        fitted
+    };
+    modeline::pad(&safe, inner)
+}
+
+pub use modeline::{footer, pad, prompt_row};
 
 #[cfg(test)]
 #[test]
-fn clipped_status_does_not_leak_color_into_the_body() {
-    let line = status_rule("\x1b[32mgate trivy · active codex · fleet 1/25", 18);
-    assert!(line.ends_with("\x1b[0m"));
-    assert!(line.contains("trivy"));
-    assert!(canvas::visible_width(&line) <= 18);
+fn clipped_titled_rule_does_not_leak_color() {
+    let line = titled_rule(
+        Some("\x1b[32mgate trivy · active codex"),
+        None,
+        Role::Rule,
+        16,
+    );
+    assert!(line.contains("\x1b[0m"));
+    assert!(canvas::visible_width(&line) <= 16);
 }

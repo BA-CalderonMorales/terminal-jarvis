@@ -22,7 +22,9 @@ fn bubbles_put_the_first_harness_left_and_replies_right() {
         .find(|line: &&String| line.contains("╭─") && line.contains("hermes"))
         .unwrap();
     assert!(reply.starts_with(' '), "reply bubble indents right");
-    assert!(header(&transcript).iter().any(|line| line == "topic: t"));
+    assert!(header(&transcript)
+        .iter()
+        .any(|line| line.contains("topic: t")));
 }
 
 #[test]

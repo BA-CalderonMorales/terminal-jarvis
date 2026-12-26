@@ -1,62 +1,95 @@
-//! Modeline: the prompt row -- indicator left, hint and scroll badge
-//! right-aligned. On narrow terminals (inner <= 60) the hint degrades to
-//! its shortest useful form: the text before the first " | " or " · "
-//! clause, so "active: x | list, status, ..." reads as just "active: x"
-//! instead of vanishing or cutting mid-clause.
+//! Modeline: renders the spacious composer input row and the dedicated
+//! bottom footer bar with keycap highlighting and graceful narrow degradation.
 
 use super::canvas;
+use super::roles::Role;
 use super::sanitize;
-use super::scroll;
 use super::theme;
 use super::Draft;
 
-pub fn prompt(draft: &Draft, inner: usize, body_rows: usize) -> String {
+/// Row `rows - 1`: the full-width composer input line (zero hint collision).
+pub fn prompt_row(draft: &Draft, inner: usize) -> String {
     let left = sanitize::keep_color(&draft.prompt);
-    let badge = scroll::badge(draft.offset, draft.body.len(), body_rows);
-    let hint = sanitize::keep_color(&draft.hint);
-    let hint = if inner <= 60 {
-        shortest(&hint).to_string()
-    } else {
-        hint
-    };
-    let right = match (badge.is_empty(), hint.is_empty()) {
-        (true, true) => String::new(),
-        (true, false) => hint,
-        (false, true) => badge.clone(),
-        (false, false) => format!("{badge} · {hint}"),
-    };
-    let left_width = canvas::visible_width(&left);
-    let right_width = canvas::visible_width(&right);
-    let badge_width = canvas::visible_width(&badge);
-    let fits = left_width + right_width + 2 <= inner;
-    let badge_fits = badge.is_empty() || left_width + badge_width + 2 <= inner;
-    let left = if !fits {
-        canvas::clip_line(&left, inner.saturating_sub(1))
-    } else {
-        format!("{left}{}", " ".repeat(inner - left_width - right_width - 1))
-    };
-    let right = if fits {
-        theme::dim(&right)
-    } else if badge_fits {
-        let gap = inner.saturating_sub(left_width).saturating_sub(badge_width);
-        return format!(
-            "{left}{}{}",
-            " ".repeat(gap.saturating_sub(1)),
-            theme::accent(&badge)
-        );
-    } else {
-        return left;
-    };
-    format!("{left}{right}")
+    pad(&canvas::clip_line(&left, inner), inner)
 }
 
-fn shortest(hint: &str) -> &str {
-    hint.split(" | ")
-        .next()
-        .unwrap_or(hint)
-        .split(" · ")
-        .next()
-        .unwrap_or(hint)
+/// Row `rows`: dedicated footer bar -- key hints left, active theme/status right.
+pub fn footer(draft: &Draft, inner: usize) -> String {
+    let raw_hint = sanitize::keep_color(&draft.hint);
+    let right_raw = sanitize::keep_color(&draft.footer_right);
+    let right = if right_raw.is_empty() || right_raw.contains('\x1b') {
+        right_raw
+    } else {
+        theme::paint(Role::Dim, &right_raw)
+    };
+    let right_w = canvas::visible_width(&right);
+    let budget = if right_w > 0 && right_w + 4 < inner {
+        inner - right_w - 2
+    } else {
+        inner
+    };
+    let left = fit_clauses(&raw_hint, budget);
+    let left_w = canvas::visible_width(&left);
+    if right_w > 0 && left_w + right_w + 2 <= inner {
+        let gap = " ".repeat(inner - left_w - right_w);
+        format!("{left}{gap}{right}")
+    } else {
+        pad(&left, inner)
+    }
+}
+
+/// Keeps as many ` · ` clauses as fit within `budget` without cutting mid-clause,
+/// styling the leading keycap of each clause in `Role::Label` and its label dim.
+fn fit_clauses(hint: &str, budget: usize) -> String {
+    if hint.is_empty() || budget == 0 {
+        return String::new();
+    }
+    if hint.contains('\x1b') {
+        return canvas::clip_line(hint, budget);
+    }
+    let sep = " · ";
+    let mut plain = String::new();
+    let mut styled = String::new();
+    for (idx, raw) in hint.split(sep).enumerate() {
+        let clause = raw.trim();
+        if clause.is_empty() {
+            continue;
+        }
+        let add_sep = if idx > 0 && !plain.is_empty() {
+            sep
+        } else {
+            ""
+        };
+        let next_w =
+            canvas::visible_width(&plain) + add_sep.chars().count() + canvas::visible_width(clause);
+        if next_w > budget {
+            break;
+        }
+        plain.push_str(add_sep);
+        plain.push_str(clause);
+        if !add_sep.is_empty() {
+            styled.push_str(&theme::paint(Role::Rule, add_sep));
+        }
+        styled.push_str(&style_clause(clause));
+    }
+    if styled.is_empty() {
+        theme::paint(Role::Dim, &canvas::clip_line(hint, budget))
+    } else {
+        styled
+    }
+}
+
+fn style_clause(clause: &str) -> String {
+    match clause.split_once(' ') {
+        Some((key, desc)) if key.chars().count() <= 10 => {
+            format!(
+                "{} {}",
+                theme::paint(Role::Label, key),
+                theme::paint(Role::Dim, desc)
+            )
+        }
+        _ => theme::paint(Role::Dim, clause),
+    }
 }
 
 pub fn pad(line: &str, inner: usize) -> String {

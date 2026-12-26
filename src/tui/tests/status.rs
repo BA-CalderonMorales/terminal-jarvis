@@ -17,14 +17,23 @@ fn harness(name: &str) -> Harness {
 #[test]
 fn render_groups_the_fleet_into_ready_and_pending() {
     let previous = crate::cli::style::set(true, true);
-    let root = std::env::temp_dir();
+    let root = std::env::temp_dir().join(format!("tj-status-test-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&root);
     let harnesses = [harness("alpha"), harness("beta")];
     let body = render(&harnesses, &root, &root);
-    assert!(body.contains("ACTIVE"));
-    assert!(body.contains("0 of 2 ready"));
-    assert!(body.contains("one install away"));
-    assert!(body.contains("alpha, beta"));
-    // zero ready skips the "ready now" group entirely
-    assert_eq!(body.lines().count(), 5);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(body.contains("ACTIVE"), "{body}");
+    assert!(body.contains("0 of 2 ready"), "{body}");
+    let (_, pending) = body
+        .split_once("one install away")
+        .expect("pending section missing");
+    assert!(
+        pending.contains("alpha") && pending.contains("beta"),
+        "pending group missing harnesses: {pending}"
+    );
+    assert!(
+        !body.contains("ready now"),
+        "zero ready skips group: {body}"
+    );
     crate::cli::style::restore(previous);
 }

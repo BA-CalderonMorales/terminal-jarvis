@@ -1,3 +1,4 @@
+use super::super::view::EditorDraft;
 use super::super::viewport_chrome::ViewportState;
 use super::super::viewport_raw::Session;
 use super::*;
@@ -8,6 +9,8 @@ fn a_resize_continues_without_touching_the_prompt_mode_or_offset() {
         header: String::new(),
         cwd: String::new(),
         tagline: String::new(),
+        active: "codex".into(),
+        debug: false,
         prefix: String::new(),
         prefix_cells: 0,
     };
@@ -15,9 +18,10 @@ fn a_resize_continues_without_touching_the_prompt_mode_or_offset() {
     let history = Vec::new();
     let names = vec!["codex".to_string()];
     let mut offset = 7;
-    let mut draft = String::new();
+    let mut draft = EditorDraft::default();
     let mut session = Session {
         state: &state,
+        section: "Command Center",
         hint: "",
         body: &body,
         history: &history,
@@ -34,24 +38,14 @@ fn a_resize_continues_without_touching_the_prompt_mode_or_offset() {
         key(&mut insert, &mut editor, Key::Resized, &mut session, 0),
         Flow::Continue(_)
     ));
-    assert!(
-        matches!(insert, Mode::Insert),
-        "a resize never leaves Insert mode"
-    );
-    assert_eq!(*session.offset, 7, "a resize never scrolls the body");
-    assert_eq!(
-        editor.tail_view(0, 40),
-        "hi",
-        "a resize never edits the line"
-    );
+    assert!(matches!(insert, Mode::Insert));
+    assert_eq!(*session.offset, 7);
+    assert_eq!(editor.tail_view(0, 40), "hi");
 
     let mut normal = Mode::Normal;
     assert!(matches!(
         key(&mut normal, &mut editor, Key::Resized, &mut session, 0),
         Flow::Continue(_)
     ));
-    assert_eq!(
-        *session.offset, 7,
-        "a resize never scrolls in Normal mode either"
-    );
+    assert_eq!(*session.offset, 7);
 }

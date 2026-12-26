@@ -1,5 +1,5 @@
 #![cfg(unix)] // PTY-driven + kill/permission-bit semantics; see tui_acceptance.rs.
-use crate::logic::tui::{booted, launch, EXIT, FRAME, SERIAL};
+use crate::logic::tui::{booted, launch, CHAT_FRAME, EXIT, SERIAL};
 use crate::logic::{pty, screen};
 use std::os::unix::fs::PermissionsExt;
 fn slow_gate(fixture: &crate::logic::cli_driver::Fixture, name: &str, script: &str) {
@@ -34,7 +34,7 @@ fn a_stuck_scanner_dies_fast_on_ctrl_c_and_the_run_continues_on_skip() {
             ],
         ),
         &[
-            (b"", Some(FRAME)),
+            (b"", Some(CHAT_FRAME)),
             (b"/debug on\n", None),
             (b"run fixture ui\n", Some(b"debug view on".as_slice())),
             (b"", Some(b"running security gate".as_slice())),
@@ -82,7 +82,7 @@ fn a_slow_but_finishing_scan_redraws_a_patient_heartbeat_and_passes() {
             ],
         ),
         &[
-            (b"", Some(FRAME)),
+            (b"", Some(CHAT_FRAME)),
             (b"run fixture ui\n", None),
             (b"", Some(b"security scan (acceptance) ...".as_slice())),
             (b"", Some(b"can take a minute or more".as_slice())),

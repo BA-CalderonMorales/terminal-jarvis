@@ -56,7 +56,8 @@ fn handle_marks_picker_shown_only_after_list() {
         call(&hs, &root, &home, "/list"),
         Next::Again {
             picker_shown: true,
-            reset: false
+            reset: false,
+            ..
         }
     ));
     again_false(call(&hs, &root, &home, "1"));
@@ -69,7 +70,8 @@ fn again_false(next: Next) {
             next,
             Next::Again {
                 picker_shown: false,
-                reset: false
+                reset: false,
+                ..
             }
         ),
         "{next:?}"
@@ -82,7 +84,8 @@ fn again_true(next: Next) {
             next,
             Next::Again {
                 picker_shown: false,
-                reset: true
+                reset: true,
+                ..
             }
         ),
         "{next:?}"

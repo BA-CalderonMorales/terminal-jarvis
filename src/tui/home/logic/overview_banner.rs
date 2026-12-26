@@ -1,82 +1,68 @@
-//! The dashboard's one-line verdict: active harness, working directory,
-//! readiness, and -- only when the catalog has any -- how many tools are
-//! retired. Split from the overview data so each file stays one idea.
+//! OverviewBanner: top-bar identity and retirement suffix shared between
+//! the viewport top bar and the chat-mode banner.
 
 use super::overview::Overview;
 
-/// Only a catalog that has retirements pays for the extra clause, so a
-/// maintained-only fleet keeps the header it always had. A scheduled
-/// retirement is its own word: the tool still runs today.
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
 pub fn retirement(o: &Overview) -> String {
-    let mut tail = String::new();
-    for (count, word) in [(o.retired, "retired"), (o.retiring, "retiring")] {
-        if count > 0 {
-            tail.push_str(&format!(" · {count} {word}"));
-        }
-    }
-    tail
+    [(o.retired, "retired"), (o.retiring, "retiring")]
+        .into_iter()
+        .filter(|(c, _)| *c > 0)
+        .map(|(c, w)| format!(" · {c} {w}"))
+        .collect()
 }
 
-/// The viewport header: one merged line, priority-ordered so a narrow
-/// terminal loses the working directory before the readiness verdict. Every
-/// clause names a role, so the header follows the theme like the body does.
-pub fn header(o: &Overview) -> String {
+pub fn header(_o: &Overview) -> String {
     use crate::tui::screen::{paint, Role};
-    let ready_role = if o.ready == o.total {
-        Role::Ok
-    } else {
-        Role::Warn
-    };
-    format!(
-        "{} · {} {} · {} {}{}",
-        paint(Role::Title, "Terminal Jarvis"),
-        paint(Role::Dim, "ACTIVE"),
-        paint(Role::Accent, &o.name),
-        paint(Role::Dim, "READY"),
-        paint(ready_role, &format!("{}/{} ready", o.ready, o.total)),
-        retirement_banner(o, |l| paint(Role::Dim, l), |v| paint(Role::Warn, v))
-    )
+    let d = paint(Role::Accent, "◆");
+    let t = paint(Role::Title, "Terminal Jarvis");
+    let v = paint(Role::Dim, VERSION);
+    format!("{d} {t} {v}")
 }
 
-/// Omits zero counts so a scheduled retirement never renders as `RETIRED 0`.
-fn retirement_banner(
-    o: &Overview,
-    dim: impl Fn(&str) -> String,
-    warn: impl Fn(&str) -> String,
-) -> String {
+pub fn retirement_telemetry(o: &Overview) -> String {
+    use crate::tui::screen::{paint, Role};
     match (o.retired, o.retiring) {
         (0, 0) => String::new(),
-        (retired, 0) => format!(" · {} {}", dim("RETIRED"), warn(&retired.to_string())),
-        (0, retiring) => format!(" · {} {}", dim("RETIRING"), warn(&retiring.to_string())),
-        (retired, retiring) => format!(
-            " · {} {}",
-            dim("RETIRED"),
-            warn(&format!("{retired} · {retiring} retiring"))
+        (r, 0) => format!(" · {}", paint(Role::Dim, &format!("{r} retired"))),
+        (0, t) => format!(" · {}", paint(Role::Warn, &format!("{t} retiring"))),
+        (r, t) => format!(
+            " · {}",
+            paint(Role::Warn, &format!("{t} retiring · {r} retired"))
         ),
     }
 }
 
-fn verdict(o: &Overview) -> String {
-    use crate::cli::style;
-    if o.ready == o.total {
-        format!("{}/{} ready", o.ready, o.total)
-    } else {
-        style::warning(&format!("{}/{} ready", o.ready, o.total))
+fn retirement_banner(o: &Overview, dim: fn(&str) -> String, warn: fn(&str) -> String) -> String {
+    match (o.retired, o.retiring) {
+        (0, 0) => String::new(),
+        (r, 0) => format!(" · {} {}", dim("RETIRED"), warn(&r.to_string())),
+        (0, t) => format!(" · {} {}", dim("RETIRING"), warn(&t.to_string())),
+        (r, t) => format!(
+            " · {} {}",
+            dim("RETIRED"),
+            warn(&format!("{r} · {t} retiring"))
+        ),
     }
 }
 
-/// The same line, styled for a terminal that honors ANSI.
 pub fn styled(o: &Overview) -> String {
-    use crate::cli::style;
+    use crate::cli::style::{heading, label, warning};
+    let ready = format!("{}/{} ready", o.ready, o.total);
+    let verdict = if o.ready == o.total {
+        ready
+    } else {
+        warning(&ready)
+    };
+    let ret = retirement_banner(o, label, warning);
     format!(
-        "{} {} · {} {} · {} {}{}",
-        style::label("ACTIVE"),
-        style::heading(&o.name),
-        style::label("CWD"),
+        "{} {} · {} {} · {} {verdict}{ret}",
+        label("ACTIVE"),
+        heading(&o.name),
+        label("CWD"),
         o.cwd,
-        style::label("READY"),
-        verdict(o),
-        retirement_banner(o, style::label, style::warning)
+        label("READY")
     )
 }
 
@@ -91,7 +77,9 @@ fn retiring_only_banner_never_prints_retired_zero() {
         retired: 0,
         retiring: 1,
     };
-    let line = header(&o);
-    assert!(line.contains("RETIRING"), "{line}");
-    assert!(!line.contains("RETIRED 0"), "{line}");
+    let line = retirement_telemetry(&o);
+    assert!(
+        line.contains("retiring") && !line.contains("0 retired"),
+        "{line}"
+    );
 }

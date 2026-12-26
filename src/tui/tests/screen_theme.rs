@@ -40,14 +40,14 @@ fn boot_env_pins_the_palette() {
     let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     std::env::set_var("TERMINAL_JARVIS_THEME", "ember");
     super::boot_from_env();
-    // ember's accent is red; the default's is cyan
-    assert_eq!(super::accent("x"), "\x1b[1;31mx\x1b[0m");
+    // ember's accent is warm coral (209), distinct from Err red (196); default is cyan (81)
+    assert_eq!(super::accent("x"), "\x1b[1;38;5;209mx\x1b[0m");
     std::env::remove_var("TERMINAL_JARVIS_THEME");
     super::boot_from_env();
     // no env pin: the last applied palette stays until something resets it
-    assert_eq!(super::accent("x"), "\x1b[1;31mx\x1b[0m");
+    assert_eq!(super::accent("x"), "\x1b[1;38;5;209mx\x1b[0m");
     assert!(apply_theme("default"));
-    assert_eq!(super::accent("x"), "\x1b[1;36mx\x1b[0m");
+    assert_eq!(super::accent("x"), "\x1b[1;38;5;81mx\x1b[0m");
 }
 
 #[test]
@@ -79,7 +79,7 @@ fn paint_wraps_once_and_never_nests() {
     let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     assert!(apply_theme("default"));
     let painted = paint(Role::Accent, "x");
-    assert_eq!(painted, "\x1b[1;36mx\x1b[0m");
+    assert_eq!(painted, "\x1b[1;38;5;81mx\x1b[0m");
     assert_eq!(painted.matches("\x1b[").count(), 2, "one open, one reset");
     assert_eq!(paint(Role::Value, "x"), "x", "value is unstyled by default");
     apply_theme("default");
@@ -87,14 +87,12 @@ fn paint_wraps_once_and_never_nests() {
 
 #[test]
 fn a_theme_swap_repaints_the_body_not_only_the_chrome() {
+    let _env = crate::tui::shell::help::tests::env_guard();
     let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     apply_theme("default");
     let default = crate::tui::shell::help::text(78);
     apply_theme("ember");
     let ember = crate::tui::shell::help::text(78);
-    assert_ne!(
-        default, ember,
-        "body content follows the theme, not just chrome"
-    );
+    assert_ne!(default, ember, "body follows theme");
     apply_theme("default");
 }

@@ -1,49 +1,40 @@
-//! Parked contract: the cursor lands on the last row, after the typed
-//! tail, and the prompt row carries its tiered right side.
+//! Parked contract: the cursor lands on the composer prompt row (`rows - 1`),
+//! accounting for the 1-cell side margin, and scroll badges live on the top hairline.
 
-use super::tests::harness_prompt;
-use crate::tui::screen::{frame, parked, visible_width, Draft, Size};
-
-fn draft() -> Draft {
-    Draft {
-        header: "Terminal Jarvis · ACTIVE fixture · READY 1/1 ready".into(),
-        cwd: ".../working/terminal-jarvis".into(),
-        tagline: "context command center · active [fixture] · fleet readiness 1/1".into(),
-        body: vec!["one".into(), "two".into()],
-        prompt: "[>_]::[tj:test]::[harness:fixture]: ".into(),
-        offset: 0,
-        hint: "active: fixture | list, status, help, exit".into(),
-        bottom: false,
-    }
-}
+use super::tests::{draft, harness_prompt};
+use crate::tui::screen::{frame, parked, visible_width, Size};
 
 #[test]
-fn hint_sits_on_the_prompt_row_with_the_scroll_badge() {
+fn scroll_badge_sits_on_the_top_hairline_and_footer_keeps_hints() {
     let size = Size { cols: 80, rows: 24 };
     let mut d = draft();
     d.body = (0..50).map(|i| format!("line {i}")).collect();
     let painted = frame(size, &d);
-    let prompt_row = painted.split('\n').nth(size.rows - 1).unwrap();
+    let rows: Vec<&str> = painted.split('\n').collect();
+    let top_rule = rows[1];
+    let footer = rows[size.rows - 1];
     assert!(
-        prompt_row.contains(&format!("\u{2191} {}", d.body.len() - size.body_rows())),
-        "scroll badge: {prompt_row}"
+        top_rule.contains(&format!("\u{2191} {}", d.body.len() - size.body_rows())),
+        "scroll badge belongs on top hairline: {top_rule}"
     );
-    // at 80 cols the badge wins the row and the long hint yields
     assert!(
-        !prompt_row.contains("active: fixture"),
-        "hint yields: {prompt_row}"
+        footer.contains("palette") && footer.contains("default"),
+        "footer keeps hints and active theme: {footer}"
     );
 }
 
 #[test]
-fn cursor_parks_on_the_prompt_row_after_the_tail() {
+fn cursor_parks_on_the_composer_prompt_row_after_the_prompt() {
     let size = Size { cols: 80, rows: 24 };
     let prompt_str = harness_prompt();
     let prompt_cells = visible_width(prompt_str) + 1;
     let painted = parked(frame(size, &draft()), size, prompt_cells);
-    let expected = format!("\x1b[{};{}H", size.rows, prompt_cells);
+    let expected = format!("\x1b[{};{}H", size.rows - 1, prompt_cells + 1);
     assert!(
         painted.ends_with(&expected),
-        "cursor must sit on the last row, after the prompt: {expected}"
+        "cursor must sit on row {}, col {}: got tail {:?}",
+        size.rows - 1,
+        prompt_cells + 1,
+        &painted[painted.len().saturating_sub(24)..]
     );
 }

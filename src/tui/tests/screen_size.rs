@@ -16,8 +16,6 @@ fn min_bounds_gate_the_viewport() {
 
 #[test]
 fn the_column_floor_keeps_a_narrow_terminal_on_the_frame() {
-    // 20 columns still composes a frame (`Continue? [Y/n]` is 15 cells), and
-    // the frame clips its own rows, so the terminal never wraps one.
     assert_eq!(Size::MIN_COLS, 20);
 }
 
@@ -27,11 +25,11 @@ fn zones_never_go_negative_at_the_floor() {
         cols: Size::MIN_COLS,
         rows: Size::MIN_ROWS,
     };
-    assert_eq!(floor.body_rows(), 7);
+    assert_eq!(floor.body_rows(), 5);
     assert_eq!(floor.inner_cols(), Size::MIN_COLS - 2);
     let huge = Size {
         cols: 400,
         rows: 200,
     };
-    assert_eq!(huge.body_rows(), 197);
+    assert_eq!(huge.body_rows(), 195);
 }
