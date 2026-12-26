@@ -25,30 +25,5 @@ pub fn run(
             input,
         ),
     };
-    let label = view_label(input);
-    if !sink.is_empty() && !label.is_empty() {
-        state.view_title = label;
-    }
     outcome::step(next, sink, state, state_home, harnesses, catalog_root)
-}
-
-fn view_label(input: &str) -> String {
-    let word = input
-        .trim()
-        .trim_start_matches('/')
-        .split_whitespace()
-        .next()
-        .unwrap_or("");
-    match word {
-        "home" | "clear" => "Command Center".into(),
-        "status" | "check" => "Readiness".into(),
-        "help" | "?" => "Help".into(),
-        "show" => "Harness".into(),
-        "plan" => "Plan".into(),
-        "graveyard" => "Graveyard".into(),
-        "settings" => "Settings".into(),
-        "gate" | "security" => "Security".into(),
-        "theme" => "Theme".into(),
-        _ => String::new(),
-    }
 }

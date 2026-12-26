@@ -13,12 +13,12 @@ fn seed() -> crate::converse::Seed {
 fn fresh() -> LoopState {
     LoopState {
         body: Vec::new(),
-        view_title: String::new(),
+        view: super::super::view::View::Home,
         history: Vec::new(),
         converse: None,
         pending_converse: Some(seed()),
         offset: 0,
-        draft: String::new(),
+        draft: super::super::view::EditorDraft::default(),
         hint: String::new(),
         bottom: false,
         options: args::Options {

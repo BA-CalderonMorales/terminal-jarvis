@@ -1,3 +1,4 @@
+use super::super::view::EditorDraft;
 use super::super::viewport_chrome::ViewportState;
 use super::super::viewport_raw::Session;
 use super::*;
@@ -17,7 +18,7 @@ fn a_resize_continues_without_touching_the_prompt_mode_or_offset() {
     let history = Vec::new();
     let names = vec!["codex".to_string()];
     let mut offset = 7;
-    let mut draft = String::new();
+    let mut draft = EditorDraft::default();
     let mut session = Session {
         state: &state,
         section: "Command Center",

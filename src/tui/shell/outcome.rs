@@ -1,5 +1,6 @@
 //! Outcome: applies one resolved command to the loop state.
 
+use super::view::View;
 use super::{status, Next};
 use crate::contracts::Harness;
 use std::path::Path;
@@ -17,17 +18,18 @@ pub fn step(
         Next::Again {
             picker_shown,
             reset,
+            view,
         } => {
             state.hint = status::modeline(home, picker_shown, state.debug);
             status::refresh_indicator(&mut state.indicator, home, state.debug);
-            absorb(state, sink, reset, harnesses, root, home);
+            absorb(state, sink, reset, view, harnesses, root, home);
             true
         }
         Next::Stream { action, options } => {
             super::stream::apply(&action, &options, state, harnesses, root, home)
         }
         Next::Converse(seed) => {
-            state.view_title = "Converse".into();
+            state.view = View::Other("Converse".into());
             let width = crate::tui::screen::size().inner_cols();
             match crate::converse::wire::open(seed.clone(), home, width) {
                 Ok((live, lines)) if crate::tui::screen::active() => {
@@ -67,16 +69,18 @@ pub fn absorb(
     state: &mut super::state::LoopState,
     sink: Vec<u8>,
     reset: bool,
+    view: Option<View>,
     harnesses: &[Harness],
     root: &Path,
     home: &Path,
 ) {
     let text = String::from_utf8_lossy(&sink).to_string();
     let replaced = if reset {
-        state.view_title = "Command Center".into();
+        state.view = View::Home;
         state.body = super::viewport::welcome(harnesses, root, home);
         true
     } else if !text.is_empty() {
+        state.view = view.unwrap_or_else(|| View::Other("Output".into()));
         state.body = text.lines().map(String::from).collect();
         true
     } else {

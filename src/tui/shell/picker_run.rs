@@ -5,8 +5,8 @@ use super::super::viewport_chrome::ViewportState;
 use super::{Picker, Step, HINT};
 use crate::cli::args;
 use crate::contracts::Harness;
-use crate::tui::input::{read_key, Indicator, Key};
-use crate::tui::screen::{frame, paint, parked, size, visible_width, Role};
+use crate::tui::input::{read_key, window_slice, Indicator, Key};
+use crate::tui::screen::{frame, paint, parked, size, Role};
 use std::io::Write;
 use std::path::Path;
 
@@ -75,8 +75,10 @@ pub fn choose(
         draft.composer_left = left;
         draft.composer_right = paint(Role::Accent, "FILTER");
         draft.composer_role = Role::Accent;
-        draft.prompt = format!("{} {}", paint(Role::Accent, "filter>"), picker.filter);
-        let cells = visible_width(&draft.prompt) + 1;
+        let budget = size.inner_cols().saturating_sub(8);
+        let (view, cur) = window_slice(&picker.filter, picker.filter.chars().count(), budget);
+        draft.prompt = format!("{} {view}", paint(Role::Accent, "filter>"));
+        let cells = 9 + cur;
         print!("{}", parked(frame(size, &draft), size, cells));
         std::io::stdout().flush().ok();
         let action = match picker.step(read_key().unwrap_or(Key::Dead)) {

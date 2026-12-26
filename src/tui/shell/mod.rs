@@ -21,7 +21,7 @@ mod home_grid;
 mod home_view;
 mod live_nav;
 mod outcome;
-mod picker;
+pub(crate) mod picker;
 mod reply;
 mod run_action;
 mod session;
@@ -32,6 +32,7 @@ mod stream_finish;
 mod stream_plan;
 mod stream_rows;
 mod verdict;
+mod view;
 mod viewport;
 mod viewport_chrome;
 mod viewport_nav;
@@ -54,9 +55,9 @@ pub fn run(harnesses: &[Harness], catalog_root: &Path, state_home: &Path, option
         let mut state = state::LoopState {
             converse: None,
             pending_converse: None,
-            view_title: "Command Center".into(),
+            view: view::View::Home,
             offset: 0,
-            draft: String::new(),
+            draft: view::EditorDraft::default(),
             history: Vec::new(),
             body: viewport::welcome(harnesses, catalog_root, state_home),
             hint: status::modeline(state_home, false, debug),

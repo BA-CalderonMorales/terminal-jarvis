@@ -80,3 +80,15 @@ fn inline_cursor_edits_and_readline_chords_work_mid_line() {
     editor.feed(Key::Ctrl('k'));
     assert_eq!(editor.line(), "s");
 }
+
+#[test]
+fn wide_char_at_cursor_stays_visible_in_narrow_budget() {
+    let mut editor = Editor::default();
+    for c in "aaaaaaaaaaaaaa界".chars() {
+        editor.feed(Key::Char(c));
+    }
+    editor.feed(Key::Left);
+    let (view, cursor) = editor.view_window(15);
+    assert!(view.contains('界'), "wide char dropped: {view}");
+    assert_eq!(cursor, 13);
+}

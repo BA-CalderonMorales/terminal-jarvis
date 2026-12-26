@@ -18,8 +18,15 @@ pub fn paint_with_state(
     let size = crate::tui::screen::size();
     let mut draft = state.base_draft(section, hint, body, bottom);
     if let Some(question) = crate::tui::input::prompt_for(size.inner_cols().saturating_sub(2)) {
+        let badge = if question.contains("[y/N]") {
+            "y/N"
+        } else if question.contains("[Y/n]") {
+            "Y/n"
+        } else {
+            "y / n"
+        };
         draft.composer_left = paint(Role::Warn, "CONFIRM ACTION");
-        draft.composer_right = paint(Role::Warn, "Y/n");
+        draft.composer_right = paint(Role::Warn, badge);
         draft.composer_role = Role::Warn;
         draft.prompt = format!("{} {question}", paint(Role::Warn, "?"));
         draft.hint = "y confirm · n cancel · esc abort".to_string();

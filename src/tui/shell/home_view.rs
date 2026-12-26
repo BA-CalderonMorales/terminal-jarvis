@@ -20,7 +20,14 @@ pub fn render(
         .iter()
         .filter(|h| h.retirement_adjective(&today).is_none())
         .count();
-    let mut lines = helm_block(active.as_deref(), harnesses, &ready_set, state_home, width);
+    let mut lines = helm_block(
+        active.as_deref(),
+        harnesses,
+        &ready_set,
+        &today,
+        state_home,
+        width,
+    );
     lines.push(String::new());
     lines.extend(super::home_grid::fleet_block(
         harnesses,
@@ -39,6 +46,7 @@ fn helm_block(
     active: Option<&str>,
     harnesses: &[Harness],
     ready: &BTreeSet<String>,
+    today: &str,
     state_home: &Path,
     width: usize,
 ) -> Vec<String> {
@@ -53,10 +61,12 @@ fn helm_block(
     let mut out = vec![section("Active Helm", Role::Accent, width)];
     match active.and_then(|name| harnesses.iter().find(|h| h.name == name)) {
         Some(h) => {
-            let status = if ready.contains(&h.name) {
+            let status = if let Some(adj) = h.retirement_adjective(today) {
+                paint(Role::Warn, &format!("◐ {adj}"))
+            } else if ready.contains(&h.name) {
                 paint(Role::Ok, "● ready")
             } else {
-                paint(Role::Warn, "○ install needed")
+                paint(Role::Warn, "○ not ready")
             };
             out.push(format!(
                 "  {}  {}  {}  {gate_txt}",

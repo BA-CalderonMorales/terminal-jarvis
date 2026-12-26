@@ -57,7 +57,7 @@ fn direct_shortcuts_emit_run_show_and_install_actions() {
     picker.step(Key::Ctrl('n'));
     assert_eq!(picker.step(Key::Ctrl('r')), super::super::Step::Run(1));
     assert_eq!(picker.step(Key::Ctrl('s')), super::super::Step::Show(1));
-    assert_eq!(picker.step(Key::Ctrl('i')), super::super::Step::Install(1));
+    assert_eq!(picker.step(Key::Char('\t')), super::super::Step::Install(1));
 }
 
 #[test]

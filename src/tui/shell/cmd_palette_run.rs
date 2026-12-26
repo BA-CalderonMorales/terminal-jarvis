@@ -3,8 +3,8 @@
 use super::cmd_palette::{CmdPalette, Step, HINT};
 use super::cmd_palette_view;
 use super::viewport_chrome::ViewportState;
-use crate::tui::input::{read_key, Key};
-use crate::tui::screen::{frame, paint, parked, size, visible_width, Role};
+use crate::tui::input::{read_key, window_slice, Key};
+use crate::tui::screen::{frame, paint, parked, size, Role};
 use std::io::Write;
 
 pub enum PalettePick {
@@ -28,8 +28,13 @@ pub fn open(chrome: &ViewportState) -> PalettePick {
         );
         draft.composer_right = paint(Role::Accent2, "FILTER");
         draft.composer_role = Role::Accent2;
-        draft.prompt = format!("{} {}", paint(Role::Accent2, ">"), palette.filter);
-        let cells = visible_width(&draft.prompt) + 1;
+        let (view, cur) = window_slice(
+            &palette.filter,
+            palette.filter.chars().count(),
+            inner.saturating_sub(2),
+        );
+        draft.prompt = format!("{} {view}", paint(Role::Accent2, ">"));
+        let cells = 3 + cur;
         print!("{}", parked(frame(size, &draft), size, cells));
         std::io::stdout().flush().ok();
         match palette.step(read_key().unwrap_or(Key::Dead)) {

@@ -69,6 +69,7 @@ fn install_card() -> Vec<String> {
 
 #[test]
 fn gallery() {
+    let _env = crate::tui::shell::help::tests::env_guard();
     let harnesses = [
         harness("codex", "the CLI coding agent"),
         harness("claude", "Anthropic's coding agent"),

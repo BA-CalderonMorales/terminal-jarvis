@@ -23,7 +23,7 @@ pub fn apply(
     };
     let label = &planned.label;
     state.body.clear();
-    state.view_title = label.clone();
+    state.view = super::view::View::Other(label.clone());
     let chapter = paint(Role::Accent, &session::chapter(label));
     state.body.push(chapter);
     state.offset = 0;
@@ -34,12 +34,13 @@ pub fn apply(
     let outcome = {
         let super::state::LoopState {
             body,
-            view_title,
+            view,
             offset,
             indicator,
             hint,
             ..
         } = state;
+        let title = view.title();
         // Collect chrome once so streaming lines never re-scan PATH per frame.
         let chrome = ViewportState::collect(indicator, harnesses, catalog_root, state_home);
         // Hold raw mode for the whole run: a typed key must not echo.
@@ -59,7 +60,7 @@ pub fn apply(
                 super::stream_rows::cap(body);
                 *offset = super::viewport::pinned(body);
                 if throttle.due(rows) {
-                    paint_with_state(&chrome, view_title, hint, body, *offset, true);
+                    paint_with_state(&chrome, title, hint, body, *offset, true);
                 }
             },
         )

@@ -87,14 +87,12 @@ fn paint_wraps_once_and_never_nests() {
 
 #[test]
 fn a_theme_swap_repaints_the_body_not_only_the_chrome() {
+    let _env = crate::tui::shell::help::tests::env_guard();
     let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     apply_theme("default");
     let default = crate::tui::shell::help::text(78);
     apply_theme("ember");
     let ember = crate::tui::shell::help::text(78);
-    assert_ne!(
-        default, ember,
-        "body content follows the theme, not just chrome"
-    );
+    assert_ne!(default, ember, "body follows theme");
     apply_theme("default");
 }

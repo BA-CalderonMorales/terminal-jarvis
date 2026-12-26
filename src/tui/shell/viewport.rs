@@ -26,7 +26,7 @@ pub fn prompt(
         );
         paint_with_state(
             &chrome,
-            &state_loop.view_title,
+            state_loop.view.title(),
             &state_loop.hint,
             &state_loop.body,
             state_loop.offset,
@@ -34,7 +34,7 @@ pub fn prompt(
         );
         let mut session = super::viewport_raw::Session {
             state: &chrome,
-            section: &state_loop.view_title,
+            section: state_loop.view.title(),
             hint: &state_loop.hint,
             body: &state_loop.body,
             history: &state_loop.history,
@@ -48,8 +48,11 @@ pub fn prompt(
         match super::viewport_raw::run(&mut session, state_loop.bottom) {
             super::viewport_raw::PromptResult::Input(line) => return Some(line),
             super::viewport_raw::PromptResult::ThemeCycled => {
-                if state_loop.view_title == "Command Center" {
-                    state_loop.body = welcome(harnesses, catalog_root, state_home);
+                if let Some(body) = state_loop
+                    .view
+                    .rerender(harnesses, catalog_root, state_home)
+                {
+                    state_loop.body = body;
                 }
             }
             super::viewport_raw::PromptResult::Dead => return None,

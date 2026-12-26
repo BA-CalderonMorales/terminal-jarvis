@@ -56,3 +56,24 @@ fn utf8_leads_consume_their_continuation_bytes() {
 fn tab_bytes_reach_completion() {
     assert_eq!(decoded(b"\t"), Some(Key::Char('\t')));
 }
+
+#[test]
+fn ctrl_i_byte_decodes_to_picker_install() {
+    use crate::contracts::{EnvMode, Harness};
+    use crate::tui::shell::picker::{Picker, Step};
+    let mk = |name: &str| Harness {
+        name: name.into(),
+        display: name.into(),
+        description: "probe".into(),
+        binary: name.into(),
+        env_mode: EnvMode::None,
+        env: vec![],
+        capabilities: vec![],
+        sunset: None,
+    };
+    let fleet = [mk("alpha"), mk("beta")];
+    let mut picker = Picker::new(&fleet, None, Default::default(), None);
+    picker.step(Key::Down);
+    let key = decoded(b"\x09").unwrap();
+    assert_eq!(picker.step(key), Step::Install(1));
+}

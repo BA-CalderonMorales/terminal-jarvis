@@ -13,7 +13,12 @@ pub fn slice(buf: &str, cursor: usize, budget: usize) -> (String, usize) {
     let cursor = cursor.min(chars.len());
     let mut start = 0usize;
     let mut before_w: usize = chars[..cursor].iter().map(|(_, w)| *w).sum();
-    while (before_w > budget || (cursor < chars.len() && before_w == budget)) && start < cursor {
+    let need = if cursor < chars.len() {
+        chars[cursor].1
+    } else {
+        0
+    };
+    while before_w + need > budget && start < cursor {
         before_w = before_w.saturating_sub(chars[start].1);
         start += 1;
     }

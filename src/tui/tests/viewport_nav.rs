@@ -1,3 +1,4 @@
+use super::super::view::EditorDraft;
 use super::super::viewport_chrome::ViewportState;
 use super::super::viewport_raw::Session;
 use super::*;
@@ -18,7 +19,7 @@ fn blank_state() -> ViewportState {
 fn eof_ends_a_normal_mode_session() {
     let state = blank_state();
     let (body, history, names) = (Vec::new(), Vec::new(), vec!["codex".to_string()]);
-    let (mut offset, mut draft) = (0, String::new());
+    let (mut offset, mut draft) = (0, EditorDraft::default());
     let mut session = Session {
         state: &state,
         section: "Command Center",
@@ -41,7 +42,7 @@ fn eof_ends_a_normal_mode_session() {
 fn tab_completes_in_insert_and_global_shortcuts_work_in_both_modes() {
     let state = blank_state();
     let (body, history, names) = (Vec::new(), Vec::new(), vec!["codex".to_string()]);
-    let (mut offset, mut draft) = (0, String::new());
+    let (mut offset, mut draft) = (0, EditorDraft::default());
     let mut session = Session {
         state: &state,
         section: "Command Center",

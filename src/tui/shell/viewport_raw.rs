@@ -2,6 +2,7 @@
 //! hairline, inline cursor tracking, ghost completion, and ^O/^P/^T shortcuts.
 
 use super::cmd_palette_run::{self, PalettePick};
+use super::view::EditorDraft;
 use super::viewport_chrome::ViewportState;
 use super::viewport_nav::{self, Flow, Mode};
 use crate::tui::input::{read_key, Editor, Key};
@@ -13,7 +14,7 @@ pub struct Session<'a> {
     pub body: &'a [String],
     pub history: &'a [String],
     pub offset: &'a mut usize,
-    pub draft: &'a mut String,
+    pub draft: &'a mut EditorDraft,
     pub names: &'a [String],
 }
 
@@ -24,12 +25,17 @@ pub enum PromptResult {
 }
 
 pub fn run(session: &mut Session<'_>, bottom: bool) -> PromptResult {
+    let saved = session.draft.take();
     let mut editor = Editor::default();
-    if !session.draft.is_empty() {
-        editor.rewrite(session.draft);
-        session.draft.clear();
+    if !saved.text.is_empty() {
+        editor.restore(&saved.text, saved.cursor);
     }
-    let (mut mode, mut history_at) = (Mode::Insert, session.history.len());
+    let mut mode = if saved.normal {
+        Mode::Normal
+    } else {
+        Mode::Insert
+    };
+    let mut history_at = session.history.len();
     loop {
         super::viewport_paint::paint_prompt(session, &editor, mode, bottom);
         let next = read_key().unwrap_or(Key::Dead);
@@ -40,13 +46,13 @@ pub fn run(session: &mut Session<'_>, bottom: bool) -> PromptResult {
         match viewport_nav::key(&mut mode, &mut editor, next, session, history_at) {
             Flow::Continue(next_at) => history_at = next_at,
             Flow::CycleTheme => {
-                save_draft(&editor, session.draft);
+                save_draft(&editor, mode == Mode::Normal, session.draft);
                 crate::tui::screen::cycle_theme();
                 return PromptResult::ThemeCycled;
             }
             Flow::Palette => match cmd_palette_run::open(session.state) {
                 PalettePick::Run(cmd) => {
-                    save_draft(&editor, session.draft);
+                    save_draft(&editor, false, session.draft);
                     return PromptResult::Input(cmd);
                 }
                 PalettePick::Prefill(text) => {
@@ -56,7 +62,7 @@ pub fn run(session: &mut Session<'_>, bottom: bool) -> PromptResult {
                 PalettePick::Closed => {}
             },
             Flow::Submit(line) => {
-                save_draft(&editor, session.draft);
+                save_draft(&editor, false, session.draft);
                 return PromptResult::Input(line);
             }
             Flow::Dead => return PromptResult::Dead,
@@ -64,9 +70,13 @@ pub fn run(session: &mut Session<'_>, bottom: bool) -> PromptResult {
     }
 }
 
-fn save_draft(editor: &Editor, out: &mut String) {
-    if !editor.line().is_empty() {
-        *out = editor.line().to_string();
+fn save_draft(editor: &Editor, normal: bool, out: &mut EditorDraft) {
+    if !editor.line().is_empty() || normal {
+        *out = EditorDraft {
+            text: editor.line().to_string(),
+            cursor: editor.cursor(),
+            normal,
+        };
     }
 }
 

@@ -29,6 +29,7 @@ mod structs;
 pub use ask::{prompt_for, show as ask};
 pub(crate) use drain::drain_answer;
 pub use editor::{Editor, Feed, Move};
+pub(crate) use editor_view::slice as window_slice;
 #[cfg(test)]
 pub(crate) use keys::decode;
 pub use keys::read_key;

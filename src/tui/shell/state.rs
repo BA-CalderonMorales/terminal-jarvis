@@ -6,14 +6,14 @@ use crate::cli::args;
 /// The mutable session state one command can change.
 pub struct LoopState {
     pub body: Vec<String>,
-    pub view_title: String,
+    pub view: super::view::View,
     pub history: Vec<String>,
     pub converse: Option<crate::converse::Live>,
     /// A first-use notice already shown: Enter accepts it, anything else cancels.
     pub pending_converse: Option<crate::converse::Seed>,
     pub offset: usize,
-    /// Unsubmitted draft preserved across Normal-mode shortcut overlays and ^O/^T.
-    pub draft: String,
+    /// Unsubmitted draft (text, cursor, mode) preserved across overlays and ^T.
+    pub draft: super::view::EditorDraft,
     pub hint: String,
     /// Anchor the body to the bottom for logs, consent prompts, and transcripts.
     pub bottom: bool,

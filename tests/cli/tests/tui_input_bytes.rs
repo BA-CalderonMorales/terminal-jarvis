@@ -49,7 +49,8 @@ fn ctrl_o_opens_and_esc_closes_the_command_palette() {
             (b"\x0f", None),
             (b"", Some(b"Command Palette".as_slice())),
             (b"\x1b", None),
-            (b"", Some(FRAME)),
+            (b"/debug on\r", None),
+            (b"", Some(b"debug view on".as_slice())),
             EXIT,
         ],
     );

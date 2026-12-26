@@ -35,9 +35,9 @@ pub(super) fn fleet_block(
         .collect();
     if ready_list.is_empty() {
         let msg = if width >= 58 {
-            "No harnesses installed yet · press ^P to browse and install"
+            "No harnesses ready · press ^P to browse and install"
         } else {
-            "None installed yet · press ^P to browse"
+            "None ready · press ^P to browse"
         };
         out.push(format!("  {}", paint(Role::Dim, msg)));
         return out;

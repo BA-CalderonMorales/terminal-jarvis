@@ -8,6 +8,7 @@ use crate::tui::shell::help::text;
 
 #[test]
 fn grouped_help_puts_the_keys_first_and_groups_the_commands() {
+    let _env = super::tests::env_guard();
     let body = text(120);
     let keys = body.find("Keys").expect("keys section");
     let agents = body.find("Your agents").expect("agents group");
@@ -36,6 +37,7 @@ fn every_command_row_is_grouped_once_and_wears_the_table_wording() {
             "group names `{command}`, which the table lacks"
         );
     }
+    let _env = super::tests::env_guard();
     let body = text(120);
     for (command, purpose) in ROWS {
         assert!(body.contains(command), "missing `{command}`");
@@ -45,6 +47,7 @@ fn every_command_row_is_grouped_once_and_wears_the_table_wording() {
 
 #[test]
 fn narrow_grouped_help_drops_the_purpose_column_and_fits() {
+    let _env = super::tests::env_guard();
     let body = text(40);
     assert!(body.contains("list [filter]"), "{body}");
     assert!(
@@ -58,6 +61,7 @@ fn narrow_grouped_help_drops_the_purpose_column_and_fits() {
 
 #[test]
 fn eighty_column_grouped_help_keeps_command_purposes() {
+    let _env = super::tests::env_guard();
     let body = text(78);
     assert!(body.contains("numbered fleet picker"), "{body}");
     assert!(body.lines().all(|line| visible_width(line) <= 78));

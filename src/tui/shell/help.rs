@@ -58,7 +58,8 @@ pub fn text(inner: usize) -> String {
     } else {
         "installs and runs pass the Trivy gate"
     };
-    body.push_str(&format!("\n  {}\n", paint(Role::Dim, footer)));
+    let fitted = clip_line(footer, width.saturating_sub(2));
+    body.push_str(&format!("\n  {}\n", paint(Role::Dim, &fitted)));
     body
 }
 
@@ -83,7 +84,7 @@ fn grouped_row(cmd: &str, desc: &str, w: usize, wide: bool, stack: bool, width: 
 
 #[cfg(test)]
 #[path = "../tests/help.rs"]
-mod tests;
+pub(crate) mod tests;
 
 #[cfg(test)]
 #[path = "../tests/help_pages.rs"]

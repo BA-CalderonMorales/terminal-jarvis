@@ -62,13 +62,21 @@ impl Editor {
         &self.buf
     }
 
+    pub fn cursor(&self) -> usize {
+        self.cursor
+    }
+
     pub fn at_end(&self) -> bool {
         self.cursor == self.buf.chars().count()
     }
 
     pub fn rewrite(&mut self, text: &str) {
+        self.restore(text, text.chars().count());
+    }
+
+    pub fn restore(&mut self, text: &str, cursor: usize) {
         self.buf = text.to_string();
-        self.cursor = self.buf.chars().count();
+        self.cursor = cursor.min(self.buf.chars().count());
     }
 
     pub fn recall(&mut self, text: Option<&String>) {
@@ -78,12 +86,10 @@ impl Editor {
         }
     }
 
-    /// Visible slice fitting `budget` cells plus cursor offset inside the slice.
     pub fn view_window(&self, budget: usize) -> (String, usize) {
         super::editor_view::slice(&self.buf, self.cursor, budget)
     }
 
-    /// Backwards-compatible tail view helper.
     pub fn tail_view(&self, prefix_cells: usize, inner: usize) -> String {
         self.view_window(inner.saturating_sub(prefix_cells)).0
     }

@@ -59,7 +59,7 @@ impl<'a> Picker<'a> {
             Key::Enter => return self.pick_with(Step::Select),
             Key::Ctrl('r') => return self.pick_with(Step::Run),
             Key::Ctrl('s') => return self.pick_with(Step::Show),
-            Key::Ctrl('i') => return self.pick_with(Step::Install),
+            Key::Char('\t') => return self.pick_with(Step::Install),
             Key::Up | Key::Ctrl('p') => self.cursor = self.cursor.saturating_sub(1),
             Key::Down | Key::Ctrl('n') => self.cursor = self.cursor.saturating_add(1),
             Key::PageUp => self.cursor = self.cursor.saturating_sub(10),

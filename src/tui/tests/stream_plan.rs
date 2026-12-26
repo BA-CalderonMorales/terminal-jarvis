@@ -7,12 +7,12 @@ fn direct_commands_preserve_the_resolved_capability_and_arguments() {
     let home = std::env::temp_dir();
     let mut state = super::super::state::LoopState {
         body: vec![],
-        view_title: String::new(),
+        view: super::super::view::View::Home,
         history: vec![],
         converse: None,
         pending_converse: None,
         offset: 0,
-        draft: String::new(),
+        draft: super::super::view::EditorDraft::default(),
         hint: String::new(),
         bottom: false,
         options: args::Options::default(),
