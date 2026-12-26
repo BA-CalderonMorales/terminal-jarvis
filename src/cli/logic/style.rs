@@ -1,9 +1,13 @@
 use std::cell::Cell;
 use std::io::IsTerminal;
+use std::sync::OnceLock;
 
 #[path = "style_diagnostics.rs"]
 mod diagnostics;
 pub use diagnostics::decisions as diagnostic_decisions;
+
+static STDOUT_TTY: OnceLock<bool> = OnceLock::new();
+static STDERR_TTY: OnceLock<bool> = OnceLock::new();
 
 #[derive(Clone, Copy)]
 pub struct Options {
@@ -18,35 +22,27 @@ thread_local! {
 pub fn set(plain: bool, no_color: bool) -> Options {
     OPTIONS.with(|cell| cell.replace(Options { plain, no_color }))
 }
-
 pub fn restore(options: Options) {
     OPTIONS.with(|cell| cell.set(options));
 }
-
 pub fn plain() -> bool {
     OPTIONS.with(|cell| cell.get().plain)
 }
-
 pub fn heading(value: &str) -> String {
     paint(value, "1;36")
 }
-
 pub fn label(value: &str) -> String {
     paint(value, "1;37")
 }
-
 pub fn success(value: &str) -> String {
     paint(value, "1;32")
 }
-
 pub fn warning(value: &str) -> String {
     paint(value, "1;33")
 }
-
 pub fn dim(value: &str) -> String {
     paint(value, "2")
 }
-
 pub fn error(value: &str) -> String {
     format!(
         "{}\n",
@@ -74,8 +70,8 @@ enum Stream {
 fn paint_for(value: &str, code: &str, stream: Stream) -> String {
     let term = std::env::var("TERM").ok();
     let terminal = match stream {
-        Stream::Stdout => std::io::stdout().is_terminal(),
-        Stream::Stderr => std::io::stderr().is_terminal(),
+        Stream::Stdout => *STDOUT_TTY.get_or_init(|| std::io::stdout().is_terminal()),
+        Stream::Stderr => *STDERR_TTY.get_or_init(|| std::io::stderr().is_terminal()),
     };
     if color_enabled_for(
         terminal,

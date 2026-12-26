@@ -24,14 +24,12 @@ pub fn run(words: &[String], harnesses: &[Harness], home: &Path) -> Result<Invoc
         ));
     }
     if let Some(capability) = Capability::parse(first) {
-        if words.len() == 1 {
-            return Ok(invocation(active(home)?, capability, Vec::new()));
-        }
-        return Ok(invocation(
-            active(home)?,
-            Capability::Headless,
-            words.to_vec(),
-        ));
+        let (cap, extra) = if words.len() == 1 {
+            (capability, Vec::new())
+        } else {
+            (Capability::Headless, words.to_vec())
+        };
+        return Ok(invocation(active(home)?, cap, extra));
     }
     let selected = active(home)?;
     if has_harness(harnesses, &selected) {
@@ -46,9 +44,13 @@ pub fn direct(
     harnesses: &[Harness],
 ) -> Result<Invocation, String> {
     if !has_harness(harnesses, harness) {
-        return Err(format!("unknown command or harness '{harness}'"));
+        return Err(match super::dispatch_support::suggest(harnesses, harness) {
+            Some(guess) => {
+                format!("unknown command or harness '{harness}'; did you mean '{guess}'?")
+            }
+            None => format!("unknown command or harness '{harness}'"),
+        });
     }
-    // Parse capability from extra args if present
     let (capability, remaining_extra) = match extra.split_first() {
         None => (Capability::Ui, Vec::new()),
         Some((first, rest)) => match Capability::parse(first) {
@@ -63,7 +65,7 @@ fn for_harness(harness: &str, rest: &[String]) -> Invocation {
     match rest.split_first() {
         None => invocation(harness.to_string(), Capability::Ui, Vec::new()),
         Some((first, extra)) => Capability::parse(first)
-            .map(|capability| invocation(harness.to_string(), capability, extra.to_vec()))
+            .map(|c| invocation(harness.to_string(), c, extra.to_vec()))
             .unwrap_or_else(|| {
                 invocation(harness.to_string(), Capability::Headless, rest.to_vec())
             }),

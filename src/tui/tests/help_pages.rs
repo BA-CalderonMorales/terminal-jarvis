@@ -87,3 +87,11 @@ fn a_settings_file_that_enables_the_flag_does_not_leak_into_flag_off_tests() {
     let _env = pages_env::isolated(None, Some("[flags]\ntui-pages = true\n"));
     assert!(!text(120).contains("Your agents"));
 }
+
+#[test]
+fn eighty_column_grouped_help_keeps_command_purposes() {
+    let _env = pages_env::set(Some("1"));
+    let body = text(78);
+    assert!(body.contains("numbered fleet picker"), "{body}");
+    assert!(body.lines().all(|line| visible_width(line) <= 78));
+}

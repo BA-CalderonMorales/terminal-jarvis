@@ -3,27 +3,18 @@
 //! the cursor's place stays honest.
 
 use super::viewport_chrome::ViewportState;
-use crate::contracts::Harness;
-use crate::tui::input::Indicator;
 use std::io::Write;
-use std::path::Path;
 
-/// Paints the composed frame without reading -- the converse loop repaints
-/// between turns while the child owns the wait. `offset` is the scroll
-/// position the owning loop keeps (the converse live surface scrolls it).
-#[allow(clippy::too_many_arguments)]
-pub fn paint(
-    indicator: &Indicator,
+/// Paints using cached chrome so streaming loops never re-scan `$PATH` and
+/// diagnostics on every frame.
+pub fn paint_with_state(
+    state: &ViewportState,
     hint: &str,
-    harnesses: &[Harness],
-    catalog_root: &Path,
-    state_home: &Path,
     body: &[String],
     offset: usize,
     bottom: bool,
 ) {
     let _ = std::io::stdout().flush();
-    let state = ViewportState::collect(indicator, harnesses, catalog_root, state_home);
     let size = crate::tui::screen::size();
     let mut draft = state.base_draft(hint, body, bottom);
     // A pending decision owns the prompt row: the cursor and the question are

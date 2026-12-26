@@ -11,6 +11,7 @@ fn direct_commands_preserve_the_resolved_capability_and_arguments() {
         converse: None,
         pending_converse: None,
         offset: 0,
+        draft: String::new(),
         hint: String::new(),
         bottom: false,
         options: args::Options::default(),

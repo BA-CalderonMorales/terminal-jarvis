@@ -64,7 +64,7 @@ fn preflight_reports_exit_128_as_blocked_and_signals_as_interrupted() {
     let _ = std::fs::remove_dir_all(&root);
     for (name, script) in [
         ("hundred", "#!/bin/sh\nexit 128\n"),
-        ("hung", "#!/bin/sh\nkill -HUP $$\n"),
+        ("hung", "#!/bin/sh\nkill -TERM $$\n"),
     ] {
         write_gate(&catalog, name, "placeholder");
         let binary = catalog.join(name).join("scan");

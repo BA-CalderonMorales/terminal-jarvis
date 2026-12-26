@@ -5,57 +5,68 @@ pub fn list(harnesses: &[Harness]) -> String {
     list_on(harnesses, &crate::catalog::today_utc())
 }
 
-/// `today` is a parameter so the status words and footer counts are pinned by
-/// tests rather than by the clock.
 pub fn list_on(harnesses: &[Harness], today: &str) -> String {
     if style::plain() {
         return harnesses
             .iter()
-            .map(|harness| {
+            .map(|h| {
                 format!(
                     "{} support={} status={} - {}\n",
-                    harness.name,
-                    crate::cli::logic::output_truth::support_summary(harness),
-                    crate::cli::logic::output_truth::status(harness, today),
-                    harness.description
+                    h.name,
+                    crate::cli::logic::output_truth::support_summary(h),
+                    crate::cli::logic::output_truth::status(h, today),
+                    h.description
                 )
             })
             .collect();
     }
+    let mut ready = 0usize;
     let rows = harnesses
         .iter()
-        .map(|harness| {
-            vec![
-                harness.name.clone(),
-                crate::cli::logic::output_truth::status(harness, today).to_string(),
-                harness.description.clone(),
-            ]
+        .map(|h| {
+            let raw = crate::cli::logic::output_truth::status(h, today);
+            let is_ready = h.sunset.is_none()
+                && crate::diagnostics::has_executable_support(h)
+                && crate::security::command_on_path(&h.binary);
+            if is_ready {
+                ready += 1;
+            }
+            let status = match raw {
+                "retiring" => style::warning("retiring"),
+                "retired" => style::dim("retired"),
+                _ if is_ready => style::success("ready"),
+                other => other.to_string(),
+            };
+            vec![h.name.clone(), status, h.description.clone()]
         })
         .collect::<Vec<_>>();
-    // NAME stays the bare name: repeating the state there wrapped onto a
-    // second line that rendered as a nameless phantom row.
     let table = table::render(
         "Available Harnesses",
         &["NAME", "STATUS", "DESCRIPTION"],
         &rows,
     );
-    format!("{table}{}", footer(harnesses, today))
+    format!("{table}{}", footer(harnesses, today, ready))
 }
 
-/// Retired and retiring are counted apart: a tool that stops working next
-/// year is not the same news as one that already has.
-fn footer(harnesses: &[Harness], today: &str) -> String {
+fn footer(harnesses: &[Harness], today: &str, ready: usize) -> String {
     let count = |word: &str| {
         harnesses
             .iter()
-            .filter(|harness| harness.retirement_adjective(today) == Some(word))
+            .filter(|h| h.retirement_adjective(today) == Some(word))
             .count()
     };
     let (retired, retiring) = (count("retired"), count("retiring"));
-    format!(
-        "\n{} harnesses · {retired} retired · {retiring} retiring\n",
+    let base = format!(
+        "{} harnesses · {retired} retired · {retiring} retiring",
         harnesses.len()
-    )
+    );
+    let full = format!("{base} · {ready} ready");
+    let line = if full.chars().count() <= table::terminal_width() {
+        full
+    } else {
+        base
+    };
+    format!("\n{line}\n")
 }
 
 pub fn plan(harness: &Harness, capability: Capability) -> String {
@@ -66,7 +77,6 @@ pub fn plan_with_extra(harness: &Harness, capability: Capability, extra: &[Strin
     plan_with_extra_on(harness, capability, extra, &crate::catalog::today_utc())
 }
 
-/// `today` is a parameter so the narrated plan's retirement verb is pinned.
 pub fn plan_with_extra_on(
     harness: &Harness,
     capability: Capability,
@@ -81,11 +91,10 @@ pub fn plan_with_extra_on(
     if style::plain() {
         return output_plan::plain_on(harness, plan, &command, today);
     }
-    let width = fields::width();
     let mut lines = vec![format!("Plan: {} {capability}", harness.name)];
     lines.extend(value_block::card(
         &output_plan::groups_on(harness, plan, &command, today),
-        width,
+        fields::width(),
     ));
     lines.join("\n")
 }

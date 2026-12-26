@@ -28,12 +28,17 @@ pub fn clip_line(line: &str, cols: usize) -> String {
     if visible_width(line) <= cols {
         return line.to_string();
     }
+    if cols == 0 {
+        return String::new();
+    }
     let keep = cols.saturating_sub(1);
     let mut clipped = String::new();
     let mut width = 0;
+    let mut styled = false;
     let mut chars = line.chars().peekable();
     while let Some(c) = chars.next() {
         if c == '\x1b' && chars.peek() == Some(&'[') {
+            styled = true;
             pass_escape(&mut clipped, &mut chars);
             continue;
         }
@@ -45,6 +50,9 @@ pub fn clip_line(line: &str, cols: usize) -> String {
         clipped.push(c);
     }
     clipped.push('…');
+    if styled {
+        clipped.push_str("\x1b[0m");
+    }
     clipped
 }
 
@@ -69,10 +77,5 @@ mod tests;
 
 /// Clips one line to `cols` visible cells with a single ellipsis marker.
 pub fn fit(line: &str, cols: usize) -> String {
-    if visible_width(line) <= cols {
-        return line.to_string();
-    }
-    let mut clipped = clip_line(line, cols.saturating_sub(1));
-    clipped.push('…');
-    clipped
+    clip_line(line, cols)
 }

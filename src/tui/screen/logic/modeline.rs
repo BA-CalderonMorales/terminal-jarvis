@@ -38,8 +38,6 @@ pub fn prompt(draft: &Draft, inner: usize, body_rows: usize) -> String {
     let right = if fits {
         theme::dim(&right)
     } else if badge_fits {
-        // The prompt may be wider than the frame: the gap must saturate, or a
-        // narrow window underflows and panics.
         let gap = inner.saturating_sub(left_width).saturating_sub(badge_width);
         return format!(
             "{left}{}{}",
@@ -52,7 +50,6 @@ pub fn prompt(draft: &Draft, inner: usize, body_rows: usize) -> String {
     format!("{left}{right}")
 }
 
-/// The shortest useful form of a hint: its first clause.
 fn shortest(hint: &str) -> &str {
     hint.split(" | ")
         .next()

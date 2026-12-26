@@ -26,8 +26,11 @@ pub fn text(inner: usize) -> String {
         .max()
         .unwrap_or(0);
     let wide = inner >= 2 + cmd_w + 2 + purpose_w;
+    let stacked = !wide && inner >= 56;
     let width = if wide {
         2 + cmd_w + 2 + purpose_w
+    } else if stacked {
+        inner.min(78)
     } else {
         2 + cmd_w
     };
@@ -39,13 +42,23 @@ pub fn text(inner: usize) -> String {
                 paint(Role::Label, &format!("{command:<cmd_w$}")),
                 paint(Role::Value, purpose)
             ));
+        } else if stacked {
+            body.push_str(&format!(
+                "  {}\n    {}\n",
+                paint(Role::Label, command),
+                paint(Role::Dim, purpose)
+            ));
         } else {
             body.push_str(&format!("  {}\n", paint(Role::Label, command)));
         }
     }
     let keys = "keys: ↑↓ or jk scroll · i types · esc normal · tab completes · ? help · q quits";
     body.push_str(&format!("  {}\n", paint(Role::Dim, keys)));
-    let footer = "installs and runs pass the Trivy gate";
+    let footer = if crate::flags::enabled("scanner-choice") {
+        "installs and runs pass the active security gate"
+    } else {
+        "installs and runs pass the Trivy gate"
+    };
     body.push_str(&format!("  {}\n", paint(Role::Dim, footer)));
     body
 }

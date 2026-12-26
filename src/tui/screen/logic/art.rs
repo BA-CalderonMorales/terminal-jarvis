@@ -1,26 +1,19 @@
 //! Art: the first-boot primer. The header owns identity; the body greets
-//! with the live fleet state, then a sectioned, role-styled command primer --
-//! centered by the paint pass -- that yields to real content after the first
-//! command. Every line names a role, so the primer follows the theme, and a
-//! narrow viewport drops the purpose column instead of clipping it.
+//! with the live fleet state, then a sectioned, role-styled command primer.
 
 use crate::tui::screen::{paint, section, visible_width, Role};
 
-/// The default body: a centered greeting over a sectioned command block, in
-/// the order a new user reaches for them. Pure so tests can pin the shape;
-/// `inner` is the body's width in cells, so the primer can degrade.
 pub fn welcome(active: &str, ready: usize, total: usize, inner: usize) -> Vec<String> {
-    let commands: [(&str, &str); 10] = [
+    let commands: [(&str, &str); 9] = [
         ("home", "the command center"),
-        ("status", "readiness dashboard"),
         ("list [filter]", "numbered fleet picker"),
         ("<number|harness>", "instant switch"),
+        ("status", "readiness dashboard"),
         ("plan <h> <cap>", "preview before running"),
-        ("install <h>", "add a harness to the fleet"),
-        ("uninstall <h>", "remove a harness and its binary"),
+        ("install | uninstall", "add or remove a harness"),
         ("show <h>", "harness details"),
-        ("debug", "raw view · help full table"),
-        ("exit", "leave the command center"),
+        ("settings", "toggle features and Labs flags"),
+        ("help | exit", "full commands · leave command center"),
     ];
     let cmd_w = commands
         .iter()
@@ -48,7 +41,12 @@ pub fn welcome(active: &str, ready: usize, total: usize, inner: usize) -> Vec<St
         })
         .collect();
     let greeting = format!("Welcome back -- {active} is at the helm.");
-    let long = format!("{ready} of {total} harnesses are ready; the rest are one install away.");
+    let long = match (ready, total) {
+        (1, 1) => "1 of 1 harness is ready.".to_string(),
+        (r, t) if t > 1 && r == t => format!("All {t} harnesses are ready."),
+        (0, t) => format!("0 of {t} harnesses are ready; run install <h> to add one."),
+        (r, t) => format!("{r} of {t} harnesses are ready; the rest are one install away."),
+    };
     let fleet = if inner >= long.chars().count() {
         long
     } else {
@@ -66,13 +64,13 @@ pub fn welcome(active: &str, ready: usize, total: usize, inner: usize) -> Vec<St
         ),
         String::new(),
         center(&paint(Role::Accent, &fleet), axis, fleet.chars().count()),
+        String::new(),
         section("commands", Role::Accent, block),
     ];
     lines.extend(rows);
     lines
 }
 
-/// Centers already-styled text over the block axis by its visible width.
 fn center(styled: &str, axis: usize, visible: usize) -> String {
     let pad = axis.saturating_sub(visible) / 2;
     format!("{}{styled}", " ".repeat(pad))

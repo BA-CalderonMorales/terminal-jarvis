@@ -13,7 +13,7 @@ mod overview_banner;
 mod cwd;
 
 pub use cwd::cwd_label;
-pub use overview::{collect, plain, Overview};
+pub use overview::{collect, from_ready, plain, Overview};
 pub use overview_banner::{header, styled};
 
 use crate::contracts::Harness;
@@ -24,18 +24,20 @@ use std::path::Path;
 pub fn render(out: &mut dyn Write, harnesses: &[Harness], catalog_root: &Path, state_home: &Path) {
     let o = collect(harnesses, catalog_root, state_home);
     let status = styled(&o);
-    let retired = if o.retired + o.retiring == 0 {
-        String::new()
-    } else {
-        format!(
-            "type graveyard · {}{}",
-            o.retired + o.retiring,
-            if o.retiring > 0 {
-                " retired or retiring harnesses"
-            } else {
-                " retired harness"
-            }
-        )
+    let retired = {
+        let total = o.retired + o.retiring;
+        if total == 0 {
+            String::new()
+        } else {
+            let kind = match (o.retired > 0, o.retiring > 0) {
+                (true, true) => "retired or retiring",
+                (true, false) => "retired",
+                (false, true) => "retiring",
+                (false, false) => unreachable!(),
+            };
+            let noun = if total == 1 { "harness" } else { "harnesses" };
+            format!("type graveyard · {total} {kind} {noun}")
+        }
     };
     let title = "Terminal Jarvis";
     let subtitle =

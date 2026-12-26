@@ -47,6 +47,9 @@ pub fn key(
             };
             Flow::Continue(history_at)
         }
+        (Mode::Normal, Key::Char('l')) => Flow::Submit("list".to_string()),
+        (Mode::Normal, Key::Char('s')) => Flow::Submit("status".to_string()),
+        (Mode::Normal, Key::Char(',')) => Flow::Submit("settings".to_string()),
         (Mode::Normal, Key::Char('?')) => Flow::Submit("help".to_string()),
         (Mode::Normal, Key::Char('q')) => Flow::Dead,
         (Mode::Normal, Key::Escape | Key::Char('i')) => {

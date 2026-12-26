@@ -84,9 +84,5 @@ fn the_screens_are_pinned() {
         &screen(&fixture, "plan fixture headless", b"Plan: fixture"),
         &root,
     );
-    golden::check(
-        "status",
-        &screen(&fixture, "status", b"one install away"),
-        &root,
-    );
+    golden::check("status", &screen(&fixture, "status", b"ready now"), &root);
 }

@@ -1,5 +1,19 @@
 pub(super) fn display_width(value: &str) -> usize {
-    value.chars().map(character_width).sum()
+    let mut width = 0;
+    let mut chars = value.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\x1b' && chars.peek() == Some(&'[') {
+            chars.next();
+            for p in chars.by_ref() {
+                if ('\x40'..='\x7e').contains(&p) {
+                    break;
+                }
+            }
+        } else {
+            width += character_width(c);
+        }
+    }
+    width
 }
 
 pub(super) fn pad(value: &str, target: usize) -> String {

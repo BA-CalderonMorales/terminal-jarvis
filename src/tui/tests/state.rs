@@ -17,6 +17,7 @@ fn fresh() -> LoopState {
         converse: None,
         pending_converse: Some(seed()),
         offset: 0,
+        draft: String::new(),
         hint: String::new(),
         bottom: false,
         options: args::Options {

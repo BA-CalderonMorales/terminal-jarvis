@@ -2,7 +2,8 @@
 use super::session;
 use super::stream_finish;
 use super::stream_plan;
-use super::viewport::paint as repaint;
+use super::viewport::paint_with_state;
+use super::viewport_chrome::ViewportState;
 use crate::cli::{args, stream_invocation};
 use crate::contracts::Harness;
 use crate::tui::screen::{paint, Role};
@@ -37,6 +38,8 @@ pub fn apply(
             hint,
             ..
         } = state;
+        // Collect chrome once so streaming lines never re-scan PATH per frame.
+        let chrome = ViewportState::collect(indicator, harnesses, catalog_root, state_home);
         // Hold raw mode for the whole run: a typed key must not echo.
         let _raw = crate::tui::term::enable_raw();
         let mut throttle = super::stream_rows::Throttle::new();
@@ -54,16 +57,7 @@ pub fn apply(
                 super::stream_rows::cap(body);
                 *offset = super::viewport::pinned(body);
                 if throttle.due(rows) {
-                    repaint(
-                        indicator,
-                        hint,
-                        harnesses,
-                        catalog_root,
-                        state_home,
-                        body,
-                        *offset,
-                        true,
-                    );
+                    paint_with_state(&chrome, hint, body, *offset, true);
                 }
             },
         )

@@ -49,6 +49,7 @@ pub fn run(harnesses: &[Harness], catalog_root: &Path, state_home: &Path, option
             converse: None,
             pending_converse: None,
             offset: 0,
+            draft: String::new(),
             history: Vec::new(),
             body: viewport::welcome(harnesses, catalog_root, state_home),
             hint: status::modeline(state_home, false, debug),
@@ -68,17 +69,7 @@ pub fn run(harnesses: &[Harness], catalog_root: &Path, state_home: &Path, option
                 continue;
             }
             let input = if in_viewport && crate::tui::screen::active() {
-                viewport::prompt(
-                    &state.indicator,
-                    &state.hint,
-                    harnesses,
-                    catalog_root,
-                    state_home,
-                    &state.body,
-                    &state.history,
-                    &mut state.offset,
-                    state.bottom,
-                )
+                viewport::prompt(&mut state, harnesses, catalog_root, state_home)
             } else {
                 super::input::read_line(&state.indicator, &state.hint)
             };

@@ -1,8 +1,4 @@
-//! Status: the tui's readiness dashboard. Built from the same diagnostics
-//! collection as headless `check` (no version probes), it answers the only
-//! two questions a switcher needs: which agent is active, and how ready is
-//! the fleet. The full evidence table stays in headless `check`; the tui
-//! never renders forty rows of red.
+//! Status: the tui's readiness dashboard (same diagnostics collection as `check`, no probes).
 
 use crate::contracts::Harness;
 use crate::tui::screen::{pair, section, visible_width, Role};
@@ -44,22 +40,32 @@ pub fn refresh_indicator(
     }
     *cached = next.clone();
     let ansi = crate::tui::term::ansi_enabled();
-    crate::tui::sigint::remember_prefix(Box::leak(next.render(ansi).into_boxed_str()));
+    let bounded = crate::tui::input::Indicator {
+        active: crate::tui::sigint::shorten_name(&next.active),
+        debug: next.debug,
+    };
+    crate::tui::sigint::remember_prefix(&bounded.render(ansi));
 }
 
 pub fn render(harnesses: &[Harness], catalog_root: &Path, state_home: &Path) -> String {
     let active = active_name(state_home);
-    let ready = super::fleet::ready(harnesses, catalog_root, state_home);
-    let ready: Vec<&str> = ready.iter().map(String::as_str).collect();
-    let not_ready: Vec<&str> = harnesses
-        .iter()
-        .map(|harness| harness.name.as_str())
-        .filter(|name| !ready.contains(name))
-        .collect();
+    let ready_set = super::fleet::ready(harnesses, catalog_root, state_home);
+    let today = crate::catalog::today_utc();
+    let (mut ready, mut pending, mut retired, mut retiring) =
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    for h in harnesses {
+        match h.retirement_adjective(&today) {
+            Some("retired") => retired.push(h.name.as_str()),
+            Some("retiring") => retiring.push(h.name.as_str()),
+            _ if ready_set.contains(&h.name) => ready.push(h.name.as_str()),
+            _ => pending.push(h.name.as_str()),
+        }
+    }
+    let maintained = ready.len() + pending.len();
     let active_row = pair("ACTIVE", &active, 6);
     let ready_row = pair(
         "READY",
-        &format!("{} of {} ready", ready.len(), harnesses.len()),
+        &format!("{} of {maintained} ready", ready.len()),
         6,
     );
     let width = visible_width(&active_row)
@@ -70,13 +76,16 @@ pub fn render(harnesses: &[Harness], catalog_root: &Path, state_home: &Path) -> 
         active_row,
         ready_row,
     ];
-    if !ready.is_empty() {
-        lines.push(section("ready now", Role::Ok, width));
-        lines.extend(rows::wrap(&ready));
-    }
-    if !not_ready.is_empty() {
-        lines.push(section("one install away", Role::Warn, width));
-        lines.extend(rows::wrap(&not_ready));
+    for (title, role, group) in [
+        ("ready now", Role::Ok, &ready),
+        ("one install away", Role::Warn, &pending),
+        ("retiring", Role::Warn, &retiring),
+        ("retired", Role::Dim, &retired),
+    ] {
+        if !group.is_empty() {
+            lines.push(section(title, role, width));
+            lines.extend(rows::wrap(group));
+        }
     }
     lines.join("\n")
 }

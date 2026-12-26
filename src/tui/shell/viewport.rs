@@ -3,7 +3,6 @@
 //! in-frame editor; anything else falls back to the classic line reader.
 
 use crate::contracts::Harness;
-use crate::tui::input::Indicator;
 use std::path::Path;
 
 pub fn welcome(harnesses: &[Harness], catalog_root: &Path, state_home: &Path) -> Vec<String> {
@@ -12,35 +11,26 @@ pub fn welcome(harnesses: &[Harness], catalog_root: &Path, state_home: &Path) ->
     crate::tui::screen::welcome(&o.name, o.ready, o.total, inner)
 }
 
-pub use super::viewport_paint::paint;
+pub use super::viewport_paint::paint_with_state;
 
-#[allow(clippy::too_many_arguments)]
 pub fn prompt(
-    indicator: &Indicator,
-    hint: &str,
+    state_loop: &mut super::state::LoopState,
     harnesses: &[Harness],
     catalog_root: &Path,
     state_home: &Path,
-    body: &[String],
-    history: &[String],
-    offset: &mut usize,
-    bottom: bool,
 ) -> Option<String> {
-    paint(
-        indicator,
-        hint,
-        harnesses,
-        catalog_root,
-        state_home,
-        body,
-        *offset,
-        bottom,
-    );
     let state = super::viewport_chrome::ViewportState::collect(
-        indicator,
+        &state_loop.indicator,
         harnesses,
         catalog_root,
         state_home,
+    );
+    paint_with_state(
+        &state,
+        &state_loop.hint,
+        &state_loop.body,
+        state_loop.offset,
+        state_loop.bottom,
     );
     let names: Vec<String> = harnesses
         .iter()
@@ -48,14 +38,15 @@ pub fn prompt(
         .collect();
     let mut session = super::viewport_raw::Session {
         state: &state,
-        hint,
-        body,
-        history,
-        offset,
+        hint: &state_loop.hint,
+        body: &state_loop.body,
+        history: &state_loop.history,
+        offset: &mut state_loop.offset,
+        draft: &mut state_loop.draft,
         names: &names,
     };
     match crate::tui::term::enable_raw() {
-        Some(_guard) => super::viewport_raw::run(&mut session, bottom),
+        Some(_guard) => super::viewport_raw::run(&mut session, state_loop.bottom),
         None => crate::tui::input::raw_line(),
     }
 }

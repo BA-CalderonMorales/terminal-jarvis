@@ -5,18 +5,18 @@
 
                    Welcome back -- fixture is at the helm.
 
-          1 of 1 harnesses are ready; the rest are one install away.
-          commands ─────────────────────────────────────────
-            home              the command center
-            status            readiness dashboard
-            list [filter]     numbered fleet picker
-            <number|harness>  instant switch
-            plan <h> <cap>    preview before running
-            install <h>       add a harness to the fleet
-            uninstall <h>     remove a harness and its binary
-            show <h>          harness details
-            debug             raw view · help full table
-            exit              leave the command center
+                          1 of 1 harness is ready.
+
+         commands ─────────────────────────────────────────────────
+           home                 the command center
+           list [filter]        numbered fleet picker
+           <number|harness>     instant switch
+           status               readiness dashboard
+           plan <h> <cap>       preview before running
+           install | uninstall  add or remove a harness
+           show <h>             harness details
+           settings             toggle features and Labs flags
+           help | exit          full commands · leave command center
 
 
 

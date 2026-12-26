@@ -8,6 +8,7 @@ pub const KEYS: &[Row] = &[
     ("↑ ↓ / j k", "scroll the transcript"),
     ("i", "back to typing"),
     ("esc", "leave typing (normal mode)"),
+    ("l / s / ,", "normal mode: list, status, settings"),
     ("tab", "complete a command or harness"),
     ("?", "this help"),
     ("q", "quits"),
@@ -21,7 +22,7 @@ pub const GROUPS: &[(&str, &[&str])] = &[
             "list [filter]",
             "graveyard",
             "show <harness>",
-            "use <harness> | <number> | <name>",
+            "use <harness> | <n> | <name>",
             "run <harness> [args]",
         ],
     ),
@@ -37,15 +38,15 @@ pub const GROUPS: &[(&str, &[&str])] = &[
     (
         "Security and setup",
         &[
-            "gate [status|enable|disable|run]",
+            "gate [status|enable|disable]",
             "auth | config | cache | security",
-            "settings [set <flag> on|off | reset <flag>]",
+            "settings [list|set|reset]",
         ],
     ),
     (
         "Session",
         &[
-            "converse <turns> <a> <b> <topic...>",
+            "converse <n> <a> <b> <topic>",
             "/debug [on|off]",
             "home | clear",
             "exit | quit",

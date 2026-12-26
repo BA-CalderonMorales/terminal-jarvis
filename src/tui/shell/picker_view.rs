@@ -78,8 +78,9 @@ impl<'a> Picker<'a> {
             .enumerate()
             .map(|(row, (position, harness))| {
                 let chip = show_chip.then(|| crate::tui::switcher::chip(harness, &self.ready));
-                let line = self.row(*position + 1, name_width, harness, chip, room);
-                format!("{} {line}", if row == self.cursor { "▸" } else { " " })
+                let focused = row == self.cursor;
+                let line = self.row(*position + 1, name_width, harness, chip, room, focused);
+                format!("{} {line}", if focused { "▸" } else { " " })
             })
             .collect()
     }

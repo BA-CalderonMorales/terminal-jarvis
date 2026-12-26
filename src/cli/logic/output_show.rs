@@ -34,12 +34,18 @@ fn support_rows(harness: &Harness) -> Vec<Row> {
         .collect()
 }
 
-/// One row per capability, under the capability's own name.
+/// One row per capability, under the capability's own name, with its support
+/// state up front so a reader sees truth without running `plan` nine times.
 fn capability_rows(harness: &Harness) -> Vec<Row> {
     harness
         .capabilities
         .iter()
-        .map(|plan| Row::new(&plan.capability.to_string(), plan.summary.clone()))
+        .map(|plan| {
+            Row::new(
+                &plan.capability.to_string(),
+                format!("[{}] {}", plan.support.as_str(), plan.summary),
+            )
+        })
         .collect()
 }
 
