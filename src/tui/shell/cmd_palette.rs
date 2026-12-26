@@ -19,6 +19,7 @@ pub enum Step {
     Continue,
     Run(String),
     Prefill(String),
+    CycleTheme,
     Close,
 }
 
@@ -58,6 +59,7 @@ impl CmdPalette {
     pub fn step(&mut self, key: Key) -> Step {
         match key {
             Key::Escape | Key::Dead | Key::Interrupt | Key::Ctrl('o') => return Step::Close,
+            Key::Ctrl('t') => return Step::CycleTheme,
             Key::Enter => {
                 return match self.selected() {
                     Some(item) if item.prefill => Step::Prefill(item.command.clone()),

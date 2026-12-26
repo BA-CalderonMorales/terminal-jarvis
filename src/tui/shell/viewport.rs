@@ -1,4 +1,5 @@
-//! Viewport prompt: composes the Command Center frame and reads one action.
+//! Viewport prompt: composes the Command Center frame once cleanly without
+//! double-painting and reads one user action.
 
 use crate::contracts::Harness;
 use std::path::Path;
@@ -24,14 +25,18 @@ pub fn prompt(
             catalog_root,
             state_home,
         );
-        paint_with_state(
-            &chrome,
-            state_loop.view.title(),
-            &state_loop.hint,
-            &state_loop.body,
-            state_loop.offset,
-            state_loop.bottom,
-        );
+        let Some(_guard) = crate::tui::term::enable_raw() else {
+            paint_with_state(
+                &chrome,
+                state_loop.view.title(),
+                &state_loop.hint,
+                &state_loop.body,
+                state_loop.offset,
+                state_loop.align,
+                false,
+            );
+            return crate::tui::input::raw_line();
+        };
         let mut session = super::viewport_raw::Session {
             state: &chrome,
             section: state_loop.view.title(),
@@ -42,10 +47,7 @@ pub fn prompt(
             draft: &mut state_loop.draft,
             names: &names,
         };
-        let Some(_guard) = crate::tui::term::enable_raw() else {
-            return crate::tui::input::raw_line();
-        };
-        match super::viewport_raw::run(&mut session, state_loop.bottom) {
+        match super::viewport_raw::run(&mut session, state_loop.align) {
             super::viewport_raw::PromptResult::Input(line) => return Some(line),
             super::viewport_raw::PromptResult::ThemeCycled => {
                 if let Some(body) = state_loop

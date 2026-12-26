@@ -9,7 +9,12 @@ pub fn tick(
     catalog_root: &Path,
     state_home: &Path,
 ) -> Option<Vec<String>> {
-    if !crate::tui::screen::active() {
+    if !crate::tui::screen::active()
+        || state
+            .converse
+            .as_ref()
+            .is_none_or(|live| live.turns_left == 0)
+    {
         return None;
     }
     let thinking = state

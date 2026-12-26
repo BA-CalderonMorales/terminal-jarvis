@@ -1,11 +1,11 @@
-//! View: shared composition primitives for aligned cards, meters, chips,
-//! and solid full-width selection bars.
+//! View: shared composition primitives for centered headers, aligned cards,
+//! readiness meters, chips, and solid full-width selection bars.
 
 use super::canvas;
 use super::roles::Role;
 use super::theme;
 
-/// A section heading: title in `role`, then a subtle hairline rule to `width`.
+/// Left-anchored section heading: title in `role`, then hairline rule to `width`.
 pub fn section(title: &str, role: Role, width: usize) -> String {
     let used = canvas::visible_width(title);
     let fill = width.saturating_sub(used + 1);
@@ -14,6 +14,30 @@ pub fn section(title: &str, role: Role, width: usize) -> String {
         return painted;
     }
     format!("{painted} {}", theme::paint(Role::Rule, &"─".repeat(fill)))
+}
+
+/// Symmetric centered section heading: `──── Title ────` across `width`.
+pub fn centered_section(title: &str, role: Role, width: usize) -> String {
+    let used = canvas::visible_width(title);
+    let painted = theme::paint(role, title);
+    if used + 4 > width {
+        return center_line(&painted, width);
+    }
+    let rem = width - used - 2;
+    let left = rem / 2;
+    let right = rem - left;
+    format!(
+        "{} {painted} {}",
+        theme::paint(Role::Rule, &"─".repeat(left)),
+        theme::paint(Role::Rule, &"─".repeat(right))
+    )
+}
+
+/// Centers a pre-styled line inside `width` display cells.
+pub fn center_line(styled: &str, width: usize) -> String {
+    let used = canvas::visible_width(styled);
+    let pad = width.saturating_sub(used) / 2;
+    format!("{}{styled}", " ".repeat(pad))
 }
 
 /// An aligned label/value row: label padded to `label_width`, value flush after.
@@ -30,7 +54,7 @@ pub fn chip(text: &str, role: Role) -> String {
     theme::paint(role, &format!("[{text}]"))
 }
 
-/// A compact readiness meter: `████████░░░░  11/23 ready`.
+/// A compact readiness meter: `████████░░░░`.
 pub fn meter(ready: usize, total: usize, bar_width: usize) -> String {
     let width = bar_width.max(4);
     let filled = (ready.min(total) * width + total / 2)
@@ -51,8 +75,7 @@ pub fn meter(ready: usize, total: usize, bar_width: usize) -> String {
     )
 }
 
-/// Wraps a plain row once in `Role::Selected`, padded cleanly to `width` so
-/// the highlight bar spans edge-to-edge without inner SGR breaks.
+/// Wraps a plain row once in `Role::Selected`, padded cleanly to `width`.
 pub fn selected_row(plain: &str, width: usize) -> String {
     let clipped = canvas::clip_line(plain, width);
     let pad = width.saturating_sub(canvas::visible_width(&clipped));

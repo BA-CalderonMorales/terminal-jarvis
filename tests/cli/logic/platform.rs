@@ -31,9 +31,9 @@ pub fn script_filename(name: &str) -> String {
 }
 
 #[cfg(unix)]
-pub const GATE_MARKER_SCRIPT: &str = "#!/bin/sh\n: > \"$TJ_FIXTURE_GATE_MARKER\"\n";
+pub const GATE_MARKER_SCRIPT: &str = "#!/bin/sh\necho scan >> \"$TJ_FIXTURE_GATE_MARKER\"\n";
 #[cfg(not(unix))]
-pub const GATE_MARKER_SCRIPT: &str = "@echo off\r\ntype nul > \"%TJ_FIXTURE_GATE_MARKER%\"\r\n";
+pub const GATE_MARKER_SCRIPT: &str = "@echo off\r\necho scan >> \"%TJ_FIXTURE_GATE_MARKER%\"\r\n";
 
 /// Prepends `dir` onto the current `PATH` using the platform's own list
 /// separator (`:` on Unix, `;` on Windows) via `env::join_paths`, rather

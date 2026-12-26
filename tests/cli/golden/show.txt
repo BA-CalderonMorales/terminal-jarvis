@@ -1,14 +1,14 @@
  ◆ Terminal Jarvis <version> · /           ● fixture · 1/1 ready · gate:acceptance
- ─ Harness ────────────────────────────────────────────────────────────────────
+ ─ Home › Harness ─────────────────────────────────────────────────────────────
 
- Fixture (fixture)
- Disposable acceptance harness
+                              ◆  Fixture (fixture)
+                         Disposable acceptance harness
 
- the facts ────────────────────────────────────────────────────────────────────
+ ───────────────────────────────── The Facts ──────────────────────────────────
    binary      fixture-child
    setup       no API key required
 
- what it can do ───────────────────────────────────────────────────────────────
+ ──────────────────────────────── Capabilities ────────────────────────────────
    download   [expected]  Disposable fixture capability
    update     [expected]  Disposable fixture capability
    headless   [expected]  Disposable fixture capability
@@ -20,5 +20,5 @@
    ui         [expected]  Disposable fixture capability
 
  ─ ● fixture ───────────────────────────────────────────────────────── INSERT ─
- ❯
+ ▎ ❯ type a command, harness, or ^O palette
  ^O palette · ^P agents · ^T theme · tab complete · esc mode · ? help   default

@@ -1,9 +1,9 @@
-//! HomeView: the Terminal Jarvis Command Center dashboard -- active helm
-//! status, visual fleet readiness meter, ready quick-switch grid, and actions.
+//! HomeView: centered Terminal Jarvis Command Center dashboard -- hero crest,
+//! live helm + readiness pill, symmetric fleet grid, and balanced quick actions.
 
+use super::home_hero as hero;
 use crate::contracts::Harness;
-use crate::tui::screen::{clip_line, paint, section, Role};
-use std::collections::BTreeSet;
+use crate::tui::screen::{center_line, clip_line, paint, Role};
 use std::path::Path;
 
 pub fn render(
@@ -12,7 +12,30 @@ pub fn render(
     state_home: &Path,
     inner: usize,
 ) -> Vec<String> {
-    let width = inner.min(92);
+    let tall = crate::tui::screen::size().rows >= 25;
+    render_sized(harnesses, catalog_root, state_home, inner, tall, None)
+}
+
+pub fn render_with_notice(
+    harnesses: &[Harness],
+    catalog_root: &Path,
+    state_home: &Path,
+    inner: usize,
+    notice: Option<&str>,
+) -> Vec<String> {
+    let tall = crate::tui::screen::size().rows >= 25;
+    render_sized(harnesses, catalog_root, state_home, inner, tall, notice)
+}
+
+pub fn render_sized(
+    harnesses: &[Harness],
+    catalog_root: &Path,
+    state_home: &Path,
+    inner: usize,
+    tall: bool,
+    notice: Option<&str>,
+) -> Vec<String> {
+    let width = inner;
     let active = super::fleet::active(state_home);
     let (ready_set, ready_count) = super::fleet::readiness(harnesses, catalog_root, state_home);
     let today = crate::catalog::today_utc();
@@ -20,80 +43,32 @@ pub fn render(
         .iter()
         .filter(|h| h.retirement_adjective(&today).is_none())
         .count();
-    let mut lines = helm_block(
-        active.as_deref(),
-        harnesses,
-        &ready_set,
-        &today,
-        state_home,
-        width,
-    );
-    lines.push(String::new());
-    lines.extend(super::home_grid::fleet_block(
-        harnesses,
-        &ready_set,
-        ready_count,
-        maintained,
-        &today,
+    let helm = hero::helm_pill(active.as_deref(), harnesses, &ready_set, &today);
+    let gate = hero::gate_name(state_home);
+    let detail = hero::helm_detail(active.as_deref(), harnesses, width);
+    let mut lines = hero::crest(width, tall);
+    lines.push(center_line(
+        &paint(Role::Dim, "command center for coding agents"),
         width,
     ));
     lines.push(String::new());
-    lines.extend(super::home_grid::actions_block(width));
-    lines.into_iter().map(|l| clip_line(&l, inner)).collect()
-}
-
-fn helm_block(
-    active: Option<&str>,
-    harnesses: &[Harness],
-    ready: &BTreeSet<String>,
-    today: &str,
-    state_home: &Path,
-    width: usize,
-) -> Vec<String> {
-    let gate = crate::gates::selected(state_home)
-        .ok()
-        .flatten()
-        .map(|s| s.name);
-    let gate_txt = match gate.as_deref() {
-        Some(name) => format!("{} {}", paint(Role::Dim, "gate"), paint(Role::Ok, name)),
-        None => format!("{} {}", paint(Role::Dim, "gate"), paint(Role::Dim, "off")),
-    };
-    let mut out = vec![section("Active Helm", Role::Accent, width)];
-    match active.and_then(|name| harnesses.iter().find(|h| h.name == name)) {
-        Some(h) => {
-            let status = if let Some(adj) = h.retirement_adjective(today) {
-                paint(Role::Warn, &format!("◐ {adj}"))
-            } else if ready.contains(&h.name) {
-                paint(Role::Ok, "● ready")
-            } else {
-                paint(Role::Warn, "○ not ready")
-            };
-            out.push(format!(
-                "  {}  {}  {}  {gate_txt}",
-                paint(Role::Title, &h.name),
-                status,
-                paint(Role::Dim, "·")
-            ));
-            out.push(format!(
-                "  {}  {}  {}",
-                paint(Role::Dim, &h.description),
-                paint(Role::Dim, "·"),
-                paint(Role::Dim, &h.setup_hint())
-            ));
-        }
-        None => {
-            out.push(format!(
-                "  {}  {}  {gate_txt}",
-                paint(Role::Dim, "○ none selected"),
-                paint(Role::Dim, "·")
-            ));
-            let tip = if width >= 58 {
-                "Press ^P (or type list) to pick an agent, or type a number"
-            } else {
-                "Press ^P to pick an agent, or type a number"
-            };
-            out.push(format!("  {}", paint(Role::Dim, tip)));
-        }
+    lines.push(hero::status_strip(
+        &helm,
+        ready_count,
+        maintained,
+        gate.as_deref(),
+        width,
+    ));
+    lines.push(center_line(&paint(Role::Dim, &detail), width));
+    if let Some(msg) = notice {
+        lines.push(String::new());
+        lines.push(center_line(&paint(Role::Ok, msg), width));
     }
-    out
+    lines.push(String::new());
+    lines.extend(super::home_grid::fleet_block(
+        harnesses, &ready_set, &today, width,
+    ));
+    lines.push(String::new());
+    lines.extend(super::home_grid::actions_block(width));
+    lines.into_iter().map(|l| clip_line(&l, width)).collect()
 }

@@ -6,7 +6,7 @@ use super::viewport::paint_with_state;
 use super::viewport_chrome::ViewportState;
 use crate::cli::{args, stream_invocation};
 use crate::contracts::Harness;
-use crate::tui::screen::{paint, Role};
+use crate::tui::screen::{paint, Align, Role};
 use std::path::Path;
 use std::time::Instant;
 pub fn apply(
@@ -24,11 +24,11 @@ pub fn apply(
     let label = &planned.label;
     state.body.clear();
     state.view = super::view::View::Other(label.clone());
-    let chapter = paint(Role::Accent, &session::chapter(label));
+    let width = crate::tui::screen::size().inner_cols();
+    let chapter = crate::tui::screen::centered_section(label, Role::Accent, width);
     state.body.push(chapter);
     state.offset = 0;
-    // A run is a log; a long run with a dead prompt reads as a hang.
-    state.bottom = true;
+    state.align = Align::Center;
     state.hint = "esc or ^C cancels".to_string();
     let started = Instant::now();
     let outcome = {
@@ -41,10 +41,9 @@ pub fn apply(
             ..
         } = state;
         let title = view.title();
-        // Collect chrome once so streaming lines never re-scan PATH per frame.
         let chrome = ViewportState::collect(indicator, harnesses, catalog_root, state_home);
-        // Hold raw mode for the whole run: a typed key must not echo.
         let _raw = crate::tui::term::enable_raw();
+        paint_with_state(&chrome, title, hint, body, *offset, Align::Center, true);
         let mut throttle = super::stream_rows::Throttle::new();
         stream_invocation(
             planned.invocation,
@@ -58,9 +57,9 @@ pub fn apply(
                     body.push(super::stream_rows::render(row));
                 }
                 super::stream_rows::cap(body);
-                *offset = super::viewport::pinned(body);
+                *offset = 0;
                 if throttle.due(rows) {
-                    paint_with_state(&chrome, title, hint, body, *offset, true);
+                    paint_with_state(&chrome, title, hint, body, *offset, Align::Center, true);
                 }
             },
         )
@@ -81,6 +80,7 @@ pub fn apply(
                     started.elapsed(),
                 );
                 // an adopted install changes the active harness
+                super::fleet::invalidate();
                 super::status::refresh_indicator(&mut state.indicator, state_home, state.debug);
             } else {
                 let recap = session::recap(label, Some(code), started.elapsed());

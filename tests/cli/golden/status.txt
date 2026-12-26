@@ -1,24 +1,24 @@
  ◆ Terminal Jarvis <version> · /           ● fixture · 1/1 ready · gate:acceptance
- ─ Readiness ──────────────────────────────────────────────────────────────────
-
- readiness ────────────────────────────────────────────────────────────────────
-   ACTIVE  fixture
-   READY   ████████████████████  1 of 1 ready
-
- ready now ────────────────────────────────────────────────────────────────────
-   ● fixture
+ ─ Home · Fleet · ◆ Readiness · Settings · Help ───────────────────────────────
 
 
 
 
 
+                               ◆  FLEET READINESS
 
+         ████████████████████  1 of 1 ready (100%)  ·  gate:acceptance
+        active  ● fixture  ·  bin: fixture-child  ·  no API key required
 
+ ─────────────────────────────── Ready Now (1) ────────────────────────────────
+                                  1 ● fixture ★
+
+        type a number or name to switch  ·  install <name>  ·  ^P picker
 
 
 
 
 
  ─ ● fixture ───────────────────────────────────────────────────────── INSERT ─
- ❯
+ ▎ ❯ type a command, harness, or ^O palette
  ^O palette · ^P agents · ^T theme · tab complete · esc mode · ? help   default

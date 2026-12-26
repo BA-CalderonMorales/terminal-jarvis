@@ -36,6 +36,7 @@ pub use keys::read_key;
 pub use line::{compose, raw_line, read_line, retire};
 pub(crate) use poll::spawn_watcher;
 pub use readiness::cancel_requested;
+pub(crate) use readiness::stdin_ready;
 pub use structs::Key;
 
 use crate::cli::style;

@@ -43,21 +43,16 @@ pub fn active() -> bool {
     ACTIVE.load(Ordering::Acquire)
 }
 
-/// Keeps the frame honest across a resize: a terminal that shrinks below the
-/// floor hands the session back to chat mode, and one that grows back
-/// reclaims the frame. Compares the REAL geometry, not the clamped frame
-/// size -- the clamp is what a frame needs, not what the terminal has.
+/// Keeps the frame honest across resizes: shrink -> chat fallback, grow -> reclaim.
 pub fn ensure_usable() {
     if !BOOTED.load(Ordering::Acquire) {
         return;
     }
     let usable = crate::tui::term::size()
-        .map(|(cols, rows)| cols >= Size::MIN_COLS && rows >= Size::MIN_ROWS)
+        .map(|(c, r)| c >= Size::MIN_COLS && r >= Size::MIN_ROWS)
         .unwrap_or(false);
     match (active(), usable) {
-        (true, false) => {
-            suspend();
-        }
+        (true, false) => drop(suspend()),
         (false, true) => resume(true),
         _ => {}
     }
@@ -68,6 +63,7 @@ pub fn ensure_usable() {
 pub fn suspend() -> bool {
     let was = ACTIVE.swap(false, Ordering::AcqRel);
     if was {
+        crate::tui::term::suspend_raw();
         print!("\x1b[?1049l");
         io::stdout().flush().ok();
     }
@@ -78,6 +74,7 @@ pub fn resume(was: bool) {
     if was && !ACTIVE.swap(true, Ordering::AcqRel) {
         print!("\x1b[?1049h");
         io::stdout().flush().ok();
+        crate::tui::term::resume_raw();
     }
 }
 

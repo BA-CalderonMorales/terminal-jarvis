@@ -6,6 +6,7 @@ use super::view::EditorDraft;
 use super::viewport_chrome::ViewportState;
 use super::viewport_nav::{self, Flow, Mode};
 use crate::tui::input::{read_key, Editor, Key};
+use crate::tui::screen::Align;
 
 pub struct Session<'a> {
     pub state: &'a ViewportState,
@@ -24,7 +25,7 @@ pub enum PromptResult {
     Dead,
 }
 
-pub fn run(session: &mut Session<'_>, bottom: bool) -> PromptResult {
+pub fn run(session: &mut Session<'_>, align: Align) -> PromptResult {
     let saved = session.draft.take();
     let mut editor = Editor::default();
     if !saved.text.is_empty() {
@@ -37,7 +38,7 @@ pub fn run(session: &mut Session<'_>, bottom: bool) -> PromptResult {
     };
     let mut history_at = session.history.len();
     loop {
-        super::viewport_paint::paint_prompt(session, &editor, mode, bottom);
+        super::viewport_paint::paint_prompt(session, &editor, mode, align);
         let next = read_key().unwrap_or(Key::Dead);
         if next == Key::Resized {
             let rows = crate::tui::screen::size().body_rows();
@@ -81,5 +82,5 @@ fn save_draft(editor: &Editor, normal: bool, out: &mut EditorDraft) {
 }
 
 pub(super) fn normal_hint() -> &'static str {
-    "esc/i insert · jk scroll · l agents · s status · , settings · ^O palette · ? help · q quit"
+    "esc/i insert · jk scroll · h home · l agents · s status · , settings · ? help · q quit"
 }

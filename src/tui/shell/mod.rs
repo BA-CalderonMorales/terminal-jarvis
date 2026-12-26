@@ -3,6 +3,7 @@ use crate::{cli::args, contracts::Harness};
 use std::path::Path;
 mod canonical;
 mod cards;
+mod cards_extra;
 mod cmd_palette;
 mod cmd_palette_items;
 mod cmd_palette_run;
@@ -18,9 +19,12 @@ mod handle;
 pub(crate) mod help;
 mod help_table;
 mod home_grid;
+mod home_hero;
 mod home_view;
+mod intro_run;
 mod live_nav;
 mod outcome;
+mod parse;
 pub(crate) mod picker;
 mod reply;
 mod run_action;
@@ -40,44 +44,31 @@ mod viewport_page;
 mod viewport_paint;
 mod viewport_raw;
 pub use handle::handle;
-pub fn run(harnesses: &[Harness], catalog_root: &Path, state_home: &Path, options: args::Options) {
-    let debug = false;
-    let indicator = super::input::Indicator {
-        active: "none".into(),
-        debug,
-    };
+pub use parse::{resolve, Next, Resolved};
+
+pub fn run(harnesses: &[Harness], root: &Path, home: &Path, options: args::Options) {
     let viewport = super::screen::boot();
     let in_viewport = viewport.is_some();
     if !in_viewport {
-        viewport::chat_banner(harnesses, catalog_root, state_home);
+        viewport::chat_banner(harnesses, root, home);
     }
     super::sigint::guarded(move || {
-        let mut state = state::LoopState {
-            converse: None,
-            pending_converse: None,
-            view: view::View::Home,
-            offset: 0,
-            draft: view::EditorDraft::default(),
-            history: Vec::new(),
-            body: viewport::welcome(harnesses, catalog_root, state_home),
-            hint: status::modeline(state_home, false, debug),
-            bottom: false,
-            options,
-            debug,
-            indicator,
-        };
-        status::refresh_indicator(&mut state.indicator, state_home, state.debug);
+        let _raw = in_viewport.then(crate::tui::term::enable_raw).flatten();
+        let mut state = state::LoopState::boot(harnesses, root, home, options);
+        if in_viewport {
+            intro_run::play(&state.indicator, &state.hint, harnesses, root, home);
+        }
         loop {
             let framed = crate::tui::screen::active();
             crate::tui::screen::ensure_usable();
             status::announce(framed);
-            if let Some(lines) = converse::tick(&mut state, harnesses, catalog_root, state_home) {
+            if let Some(lines) = converse::tick(&mut state, harnesses, root, home) {
                 state.body.extend(lines);
                 state.offset = viewport::pinned(&state.body);
                 continue;
             }
             let input = if in_viewport && crate::tui::screen::active() {
-                viewport::prompt(&mut state, harnesses, catalog_root, state_home)
+                viewport::prompt(&mut state, harnesses, root, home)
             } else {
                 super::input::read_line(&state.indicator, &state.hint)
             };
@@ -85,7 +76,7 @@ pub fn run(harnesses: &[Harness], catalog_root: &Path, state_home: &Path, option
             if state.history.last() != Some(&input) {
                 state.history.push(input.clone());
             }
-            if !command::run(&input, &mut state, harnesses, catalog_root, state_home) {
+            if !command::run(&input, &mut state, harnesses, root, home) {
                 break;
             }
         }
@@ -95,5 +86,3 @@ pub fn run(harnesses: &[Harness], catalog_root: &Path, state_home: &Path, option
         println!();
     }
 }
-mod parse;
-pub use parse::{resolve, Next, Resolved};

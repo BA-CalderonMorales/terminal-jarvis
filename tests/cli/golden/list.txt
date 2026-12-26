@@ -1,24 +1,24 @@
  ◆ Terminal Jarvis <version> · /           ● fixture · 1/1 ready · gate:acceptance
- ─ Fleet Picker ───────────────────────────────────────────────────────────────
+ ─ Home · ◆ Fleet · Readiness · Settings · Help ───────────────────────────────
+
+
+
+
+
+                                ◆  FLEET PICKER
+                      1 harness · 1 ready · type to filter
+
+ ───────────────────────────────── Agents (1) ─────────────────────────────────
  ▸  1  fixture  ● [ready]    Disposable acceptance harness ★ active
 
+ ───────────────────────────────── Inspector ──────────────────────────────────
+      Fixture (fixture)  ready  bin: fixture-child  · no API key required
+                         Disposable acceptance harness
 
 
 
 
 
-
-
-
-
-
-
-
-
-
- ──────────────────────────────────────────────────────────────────────────────
-   Fixture (fixture)  ready  bin: fixture-child  · no API key required
-   Disposable acceptance harness
  ─ FLEET PICKER 1/1 ────────────────────────────────────────────────── FILTER ─
- filter>
+ ▎ filter>
  ↑↓ move · enter use · ^R run · ^S show · ^I install · esc close        default

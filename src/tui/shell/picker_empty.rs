@@ -1,7 +1,7 @@
-//! PickerEmpty: calm guidance when a live filter matches zero harnesses.
+//! PickerEmpty: calm centered guidance when a live filter matches zero harnesses.
 
 use super::Picker;
-use crate::tui::screen::{clip_line, paint, Role};
+use crate::tui::screen::{center_line, clip_line, paint, Role};
 
 pub fn painted(picker: &Picker<'_>, inner: usize) -> Vec<String> {
     if !picker.shown().is_empty() {
@@ -17,7 +17,7 @@ pub fn painted(picker: &Picker<'_>, inner: usize) -> Vec<String> {
         paint(Role::Dim, "Backspace edits · ^U clears · Esc closes"),
     ]
     .iter()
-    .map(|row| clip_line(row, inner))
+    .map(|row| center_line(&clip_line(row, inner), inner))
     .collect()
 }
 

@@ -72,7 +72,7 @@ fn the_screens_are_pinned() {
     fixture.run(&["--plain", "use", "fixture"]);
     let root = fixture.root.display().to_string();
 
-    golden::check("home", &screen(&fixture, "home", b"Active Helm"), &root);
+    golden::check("home", &screen(&fixture, "home", b"Quick Actions"), &root);
     golden::check("list", &picker_screen(&fixture), &root);
     golden::check("show", &screen(&fixture, "show fixture", b"binary"), &root);
     golden::check(
@@ -80,5 +80,5 @@ fn the_screens_are_pinned() {
         &screen(&fixture, "plan fixture headless", b"Plan: fixture"),
         &root,
     );
-    golden::check("status", &screen(&fixture, "status", b"ready now"), &root);
+    golden::check("status", &screen(&fixture, "status", b"Ready Now"), &root);
 }

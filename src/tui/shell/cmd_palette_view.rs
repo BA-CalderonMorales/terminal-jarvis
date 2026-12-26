@@ -1,76 +1,73 @@
-//! CmdPaletteView: grouped renderer for the ^O Command Palette with solid
-//! `Role::Selected` focus band, right-aligned shortcuts, and detail footer.
+//! CmdPaletteView: full-width centered Command Palette with symmetric section
+//! dividers, solid `Role::Selected` focus band, and attached command preview.
 
 use super::cmd_palette::{CmdPalette, PaletteItem};
-use crate::tui::screen::{clip_line, paint, section, selected_row, visible_width, Role};
+use crate::tui::screen::{
+    center_line, centered_section, clip_line, paint, selected_row, visible_width, Role,
+};
 
 pub fn window(palette: &CmdPalette, inner: usize, body_rows: usize) -> Vec<String> {
     let shown = palette.shown();
-    let width = inner.min(92);
     if shown.is_empty() {
         let heading = format!("No commands match \"{}\"", palette.filter);
+        let tip = "Backspace edits · ^U clears · Esc closes";
         return vec![
-            clip_line(&paint(Role::Title, &heading), inner),
-            clip_line(
-                &paint(Role::Dim, "Backspace edits · ^U clears · Esc closes"),
-                inner,
-            ),
+            center_line(&clip_line(&paint(Role::Title, &heading), inner), inner),
+            center_line(&clip_line(&paint(Role::Dim, tip), inner), inner),
         ];
     }
-    let (lines, cursor_line) = render_list(&shown, palette.cursor, width);
-    let footer = render_footer(shown.get(palette.cursor).copied(), width, body_rows);
-    let list_rows = body_rows.saturating_sub(footer.len()).max(1);
+    let head = if body_rows >= 9 {
+        let t = format!(
+            "{}  {}",
+            paint(Role::Accent2, "◆"),
+            paint(Role::Title, "COMMAND PALETTE")
+        );
+        vec![center_line(&t, inner), String::new()]
+    } else {
+        Vec::new()
+    };
+    let (lines, cursor_line) = render_list(&shown, palette.cursor, inner);
+    let footer = render_footer(shown.get(palette.cursor).copied(), inner, body_rows);
+    let list_rows = body_rows.saturating_sub(head.len() + footer.len()).max(1);
     let max_start = lines.len().saturating_sub(list_rows);
     let start = cursor_line
         .saturating_add(1)
         .saturating_sub(list_rows)
         .min(max_start);
     let end = (start + list_rows).min(lines.len());
-    let mut out = lines[start..end].to_vec();
-    if !footer.is_empty() {
-        while out.len() + footer.len() < body_rows {
-            out.push(String::new());
-        }
-        out.extend(footer);
-    }
+    let mut out = head;
+    out.extend_from_slice(&lines[start..end]);
+    out.extend(footer);
     out
 }
 
 fn render_list(shown: &[&PaletteItem], cursor: usize, width: usize) -> (Vec<String>, usize) {
-    let mut out = Vec::new();
-    let mut last_group = "";
-    let mut cursor_line = 0usize;
+    let (mut out, mut last, mut cur) = (Vec::new(), "", 0usize);
     for (idx, item) in shown.iter().enumerate() {
-        if item.group != last_group {
+        if item.group != last {
             if !out.is_empty() {
                 out.push(String::new());
             }
-            out.push(section(item.group, Role::Accent2, width));
-            last_group = item.group;
+            out.push(centered_section(item.group, Role::Accent2, width));
+            last = item.group;
         }
         if idx == cursor {
-            cursor_line = out.len();
+            cur = out.len();
         }
         out.push(render_row(item, idx == cursor, width));
     }
-    (out, cursor_line)
+    (out, cur)
 }
 
 fn render_row(item: &PaletteItem, focused: bool, width: usize) -> String {
-    let right = item.shortcut;
-    let right_w = visible_width(right);
+    let (right, rw) = (item.shortcut, visible_width(item.shortcut));
+    let label = clip_line(&item.label, width.saturating_sub(rw + 5));
     if focused {
-        let max_left = width.saturating_sub(right_w + 5);
-        let label = clip_line(&item.label, max_left);
         let left = format!(" ▸ {label}");
-        let gap = width.saturating_sub(visible_width(&left) + right_w + 1);
-        let plain = format!("{left}{}{right} ", " ".repeat(gap));
-        return selected_row(&plain, width);
+        let gap = width.saturating_sub(visible_width(&left) + rw + 1);
+        return selected_row(&format!("{left}{}{right} ", " ".repeat(gap)), width);
     }
-    let max_left = width.saturating_sub(right_w + 5);
-    let label = clip_line(&item.label, max_left);
-    let left_w = 3 + visible_width(&label);
-    let gap = width.saturating_sub(left_w + right_w + 1);
+    let gap = width.saturating_sub(3 + visible_width(&label) + rw + 1);
     format!(
         "   {}{}{} ",
         paint(Role::Value, &label),
@@ -80,21 +77,17 @@ fn render_row(item: &PaletteItem, focused: bool, width: usize) -> String {
 }
 
 fn render_footer(sel: Option<&PaletteItem>, width: usize, body_rows: usize) -> Vec<String> {
-    let Some(item) = sel else {
+    let Some(item) = sel.filter(|_| body_rows >= 6) else {
         return Vec::new();
     };
-    if body_rows < 5 {
-        return Vec::new();
-    }
+    let preview = format!(
+        "{}  {}",
+        paint(Role::Accent2, &item.command),
+        paint(Role::Dim, &item.detail)
+    );
     vec![
-        paint(Role::Rule, &"─".repeat(width)),
-        clip_line(
-            &format!(
-                "  {}  {}",
-                paint(Role::Accent2, &item.command),
-                paint(Role::Dim, &item.detail)
-            ),
-            width,
-        ),
+        String::new(),
+        centered_section("Command", Role::Rule, width),
+        center_line(&clip_line(&preview, width), width),
     ]
 }

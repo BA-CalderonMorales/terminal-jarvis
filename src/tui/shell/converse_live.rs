@@ -2,6 +2,7 @@
 
 use crate::contracts::Harness;
 use crate::tui::input::Indicator;
+use crate::tui::screen::Align;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -28,7 +29,7 @@ impl Turn<'_> {
 
     pub fn flush(&mut self, chrome: &super::viewport_chrome::ViewportState) {
         let (h, b, o) = (self.hint, &*self.body, *self.offset);
-        super::viewport::paint_with_state(chrome, "Converse", h, b, o, true);
+        super::viewport::paint_with_state(chrome, "Converse", h, b, o, Align::Bottom, true);
     }
 
     pub fn push_flush(&mut self) {

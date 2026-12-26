@@ -41,7 +41,7 @@ impl<'a> Picker<'a> {
 
     pub fn rows(&self, inner: usize) -> Vec<String> {
         let shown = self.shown();
-        let row_w = inner.min(92);
+        let row_w = inner;
         let max_name = shown
             .iter()
             .map(|(_, h)| crate::tui::screen::visible_width(&h.name))

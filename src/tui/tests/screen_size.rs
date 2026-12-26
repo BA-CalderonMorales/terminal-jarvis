@@ -32,4 +32,6 @@ fn zones_never_go_negative_at_the_floor() {
         rows: 200,
     };
     assert_eq!(huge.body_rows(), 195);
+    assert_eq!(huge.inner_cols(), 398);
+    assert_eq!(huge.side_margin(), 1);
 }
