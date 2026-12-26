@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.1.26] - 2026-12-26
+
+### Added
+
+- **tui,cli**: sharpen TUI overlays, CLI tables/check UX, idle CPU, and settings panel (#246)
+- **tui**: ship the TUI pages behind the tui-pages Labs flag (#240)
+- **gates**: offer Semgrep, Opengrep and Grype behind scanner-choice (#239)
+- **flags**: declare feature flags as data and add the settings command (#237)
+
+### Fixed
+
+- **security**: bump scripts/demo Go version to 1.26.11 (#243)
+
 ## [0.1.25] - 2026-11-22
 
 0.1.24 was prepared but never published, so its changes (below) reach
