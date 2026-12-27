@@ -9,7 +9,9 @@ use crate::cli::args;
 use crate::contracts::Harness;
 use crate::flags;
 use crate::tui::input::{read_key, Indicator, Key};
-use crate::tui::screen::{cycle_theme, frame, paint, parked, size, visible_width, Role};
+use crate::tui::screen::{
+    cycle_theme, emit, frame, paint, parked, size, visible_width, Align, Role,
+};
 use panel::{SettingsPanel, Step, HINT};
 use std::io::Write;
 use std::path::Path;
@@ -45,7 +47,7 @@ pub fn open(
     loop {
         let sz = size();
         let body = panel.window(sz.inner_cols(), sz.body_rows());
-        let mut draft = chrome.base_draft("Settings", HINT, &body, false);
+        let mut draft = chrome.base_draft("Settings", HINT, &body, Align::Center);
         let left = if options.dry_run {
             "SETTINGS · DRY-RUN"
         } else {
@@ -54,10 +56,13 @@ pub fn open(
         draft.composer_left = paint(Role::Accent2, left);
         draft.composer_right = paint(Role::Accent2, "FLAGS & LABS");
         draft.composer_role = Role::Accent2;
-        draft.prompt = format!("{} ", paint(Role::Accent2, "settings>"));
+        draft.prompt = format!(
+            "{} {} ",
+            paint(Role::Accent2, "▎"),
+            paint(Role::Accent2, "settings>")
+        );
         let cells = visible_width(&draft.prompt) + 1;
-        print!("{}", parked(frame(sz, &draft), sz, cells));
-        std::io::stdout().flush().ok();
+        emit(&parked(frame(sz, &draft), sz, cells));
         match panel.step(read_key().unwrap_or(Key::Dead)) {
             Step::Continue => {}
             Step::CycleTheme => {

@@ -34,12 +34,8 @@ pub(super) fn execute(
         home,
         explicit,
     };
-    let _authorized = match on_line.as_mut() {
-        Some(paint) => {
-            super::super::guard_authorize::check(request, &mut |lead, token, default_yes| {
-                super::super::guard_prompt::ask(paint, lead, token, default_yes)
-            })
-        }
+    let _authorized = match on_line.as_deref_mut() {
+        Some(paint) => super::super::guard_authorize::check_streaming(request, paint),
         None => super::super::guard_authorize::check(request, &mut guard_ask::ask_in_terminal),
     }?;
     if options.dry_run {

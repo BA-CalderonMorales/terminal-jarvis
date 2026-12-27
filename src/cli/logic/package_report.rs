@@ -45,7 +45,34 @@ pub fn verb(capability: Capability) -> &'static str {
     }
 }
 
-pub fn warn_ok(message: &str) -> crate::cli::logic::error::Result<()> {
-    eprintln!("warning: {message}");
+pub fn warn_ok(
+    quiet: bool,
+    row: &mut dyn FnMut(&str),
+    message: &str,
+) -> crate::cli::logic::error::Result<()> {
+    if quiet {
+        row(&format!("WARN  {message}"));
+    } else {
+        eprintln!("warning: {message}");
+    }
     Ok(())
+}
+
+pub fn uncheckable(
+    harness: &crate::contracts::Harness,
+    plan: &crate::contracts::CapabilityPlan,
+    gate_on: bool,
+    quiet: bool,
+    row: &mut dyn FnMut(&str),
+) -> crate::cli::logic::error::Result<()> {
+    let tail = if gate_on {
+        "uses a custom installer that cannot be pre-scanned; continuing"
+    } else {
+        "runs without a vulnerability check; `terminal-jarvis gate enable trivy` scans installs"
+    };
+    warn_ok(
+        quiet,
+        row,
+        &format!("{}'s {} {tail}", harness.name, verb(plan.capability)),
+    )
 }

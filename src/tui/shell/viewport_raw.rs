@@ -6,6 +6,7 @@ use super::view::EditorDraft;
 use super::viewport_chrome::ViewportState;
 use super::viewport_nav::{self, Flow, Mode};
 use crate::tui::input::{read_key, Editor, Key};
+use crate::tui::screen::Align;
 
 pub struct Session<'a> {
     pub state: &'a ViewportState,
@@ -24,7 +25,11 @@ pub enum PromptResult {
     Dead,
 }
 
-pub fn run(session: &mut Session<'_>, bottom: bool) -> PromptResult {
+pub fn run(
+    session: &mut Session<'_>,
+    align: Align,
+    refresh: &mut dyn FnMut() -> ViewportState,
+) -> PromptResult {
     let saved = session.draft.take();
     let mut editor = Editor::default();
     if !saved.text.is_empty() {
@@ -37,7 +42,7 @@ pub fn run(session: &mut Session<'_>, bottom: bool) -> PromptResult {
     };
     let mut history_at = session.history.len();
     loop {
-        super::viewport_paint::paint_prompt(session, &editor, mode, bottom);
+        super::viewport_paint::paint_prompt(session, &editor, mode, align);
         let next = read_key().unwrap_or(Key::Dead);
         if next == Key::Resized {
             let rows = crate::tui::screen::size().body_rows();
@@ -50,16 +55,24 @@ pub fn run(session: &mut Session<'_>, bottom: bool) -> PromptResult {
                 crate::tui::screen::cycle_theme();
                 return PromptResult::ThemeCycled;
             }
-            Flow::Palette => match cmd_palette_run::open(session.state) {
+            Flow::Palette => match cmd_palette_run::open(session.state, refresh) {
                 PalettePick::Run(cmd) => {
                     save_draft(&editor, mode == Mode::Normal, session.draft);
                     return PromptResult::Input(cmd);
                 }
-                PalettePick::Prefill(text) => {
+                PalettePick::Prefill { text, themed } => {
                     editor.rewrite(&text);
                     mode = Mode::Insert;
+                    if themed {
+                        save_draft(&editor, false, session.draft);
+                        return PromptResult::ThemeCycled;
+                    }
                 }
-                PalettePick::Closed => {}
+                PalettePick::Closed { themed } if themed => {
+                    save_draft(&editor, mode == Mode::Normal, session.draft);
+                    return PromptResult::ThemeCycled;
+                }
+                PalettePick::Closed { .. } => {}
             },
             Flow::Submit(line) => {
                 save_draft(&editor, mode == Mode::Normal, session.draft);
@@ -81,5 +94,5 @@ fn save_draft(editor: &Editor, normal: bool, out: &mut EditorDraft) {
 }
 
 pub(super) fn normal_hint() -> &'static str {
-    "esc/i insert · jk scroll · l agents · s status · , settings · ^O palette · ? help · q quit"
+    "esc/i insert · jk scroll · h home · l agents · s status · , settings · ? help · q quit"
 }

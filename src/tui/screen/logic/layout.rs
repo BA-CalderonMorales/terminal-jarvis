@@ -33,19 +33,24 @@ pub fn header(draft: &Draft, inner: usize) -> String {
     modeline::pad(&fit(lefts.last().map_or("", String::as_str), inner), inner)
 }
 
+#[path = "nav_strip.rs"]
+mod nav_strip;
+
 pub fn top_rule(draft: &Draft, inner: usize, body_rows: usize) -> String {
     let badge = scroll::badge(draft.offset, draft.body.len(), body_rows);
-    let left = sanitize::keep_color(&draft.section);
-    let left = (!left.is_empty()).then(|| theme::paint(Role::Dim, &left));
+    let clean = sanitize::keep_color(&draft.section);
     let right = (!badge.is_empty()).then(|| theme::paint(Role::Accent, &badge));
+    let reserve = right.as_deref().map_or(0, |r| canvas::visible_width(r) + 8);
+    let left = nav_strip::render(&clean, inner.saturating_sub(reserve));
     titled_rule(left.as_deref(), right.as_deref(), Role::Rule, inner)
 }
 
 pub fn composer_rule(draft: &Draft, inner: usize) -> String {
-    let l = sanitize::keep_color(&draft.composer_left);
-    let r = sanitize::keep_color(&draft.composer_right);
-    let left = (!l.is_empty()).then_some(l);
-    let right = (!r.is_empty()).then_some(r);
+    let (l, r) = (
+        sanitize::keep_color(&draft.composer_left),
+        sanitize::keep_color(&draft.composer_right),
+    );
+    let (left, right) = ((!l.is_empty()).then_some(l), (!r.is_empty()).then_some(r));
     titled_rule(
         left.as_deref(),
         right.as_deref(),
@@ -89,12 +94,6 @@ pub use modeline::{footer, pad, prompt_row};
 #[cfg(test)]
 #[test]
 fn clipped_titled_rule_does_not_leak_color() {
-    let line = titled_rule(
-        Some("\x1b[32mgate trivy · active codex"),
-        None,
-        Role::Rule,
-        16,
-    );
-    assert!(line.contains("\x1b[0m"));
-    assert!(canvas::visible_width(&line) <= 16);
+    let line = titled_rule(Some("\x1b[32mgate trivy · codex"), None, Role::Rule, 16);
+    assert!(line.contains("\x1b[0m") && canvas::visible_width(&line) <= 16);
 }

@@ -22,17 +22,17 @@ fn render_groups_the_fleet_into_ready_and_pending() {
     let harnesses = [harness("alpha"), harness("beta")];
     let body = render(&harnesses, &root, &root);
     let _ = std::fs::remove_dir_all(&root);
-    assert!(body.contains("ACTIVE"), "{body}");
+    assert!(body.contains("active"), "{body}");
     assert!(body.contains("0 of 2 ready"), "{body}");
     let (_, pending) = body
-        .split_once("one install away")
+        .split_once("Available to Install")
         .expect("pending section missing");
     assert!(
         pending.contains("alpha") && pending.contains("beta"),
         "pending group missing harnesses: {pending}"
     );
     assert!(
-        !body.contains("ready now"),
+        !body.contains("Ready Now"),
         "zero ready skips group: {body}"
     );
     crate::cli::style::restore(previous);

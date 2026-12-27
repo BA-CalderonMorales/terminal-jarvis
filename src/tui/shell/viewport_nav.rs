@@ -47,6 +47,7 @@ fn normal_key(mode: &mut Mode, key: Key, s: &mut Session<'_>, rows: usize, at: u
         Key::PageUp | Key::PageDown => *s.offset = page(s.body, *s.offset, key == Key::PageDown),
         Key::Char('g') => *s.offset = 0,
         Key::Char('G') => *s.offset = max_offset(len, rows),
+        Key::Char('h') => return Flow::Submit("home".into()),
         Key::Char('l') => return Flow::Submit("list".into()),
         Key::Char('s') => return Flow::Submit("status".into()),
         Key::Char(',') => return Flow::Submit("settings".into()),

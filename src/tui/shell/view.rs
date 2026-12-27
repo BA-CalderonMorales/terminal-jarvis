@@ -1,9 +1,9 @@
-//! View: identifies the active display surface for accurate breadcrumb titles
-//! and live `^T` theme refreshes without replaying side-effecting commands,
-//! plus `EditorDraft` to preserve text, cursor, and mode across refreshes.
+//! View: active display surface identity for breadcrumbs, vertical alignment,
+//! and live `^T` theme refreshes without replaying side effects, plus `EditorDraft`.
 
-use crate::cli::args;
+use crate::cli::args::Action;
 use crate::contracts::{Capability, Harness};
+use crate::tui::screen::Align;
 use std::path::Path;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -26,6 +26,8 @@ pub enum View {
     Help,
     Show(Option<String>),
     Plan(Option<String>, Capability),
+    Graveyard,
+    Theme,
     Other(String),
 }
 
@@ -37,51 +39,50 @@ impl View {
             Self::Help => "Help",
             Self::Show(_) => "Harness",
             Self::Plan(_, _) => "Plan",
+            Self::Graveyard => "Graveyard",
+            Self::Theme => "Theme",
             Self::Other(label) => label,
         }
     }
 
-    pub fn from_action(action: &args::Action) -> Option<Self> {
+    pub fn align(&self) -> Align {
+        if matches!(self, Self::Help) {
+            Align::Top
+        } else {
+            Align::Center
+        }
+    }
+
+    pub fn from_action(action: &Action) -> Option<Self> {
         match action {
-            args::Action::Check => Some(Self::Status),
-            args::Action::Show(name) => Some(Self::Show(name.clone())),
-            args::Action::Plan {
+            Action::Check => Some(Self::Status),
+            Action::Show(name) => Some(Self::Show(name.clone())),
+            Action::Plan {
                 harness,
                 capability,
             } => Some(Self::Plan(harness.clone(), *capability)),
-            args::Action::Graveyard => Some(Self::Other("Graveyard".into())),
-            args::Action::Gate(_) | args::Action::Security(_) => {
-                Some(Self::Other("Security".into()))
-            }
-            args::Action::Settings(_) => Some(Self::Other("Settings".into())),
-            args::Action::Use(_) | args::Action::Current => Some(Self::Other("Active".into())),
+            Action::Graveyard => Some(Self::Graveyard),
+            Action::Gate(_) | Action::Security(_) => Some(Self::Other("Security".into())),
+            Action::Settings(_) => Some(Self::Other("Settings".into())),
+            Action::Use(_) => Some(Self::Other("Command Center".into())),
+            Action::Current => Some(Self::Other("Active".into())),
             _ => None,
         }
     }
 
-    /// Re-renders pure display views on `^T`; returns `None` for side-effecting
-    /// or transient outputs so nothing replays.
-    pub fn rerender(
-        &self,
-        harnesses: &[Harness],
-        catalog_root: &Path,
-        state_home: &Path,
-    ) -> Option<Vec<String>> {
+    /// Re-renders pure display views on `^T`; returns `None` for side-effecting outputs.
+    pub fn rerender(&self, harnesses: &[Harness], root: &Path, home: &Path) -> Option<Vec<String>> {
         let inner = crate::tui::screen::size().inner_cols();
         let text = match self {
-            Self::Home => {
-                return Some(super::viewport::welcome(
-                    harnesses,
-                    catalog_root,
-                    state_home,
-                ))
-            }
-            Self::Status => super::status::render_for(harnesses, catalog_root, state_home, inner),
+            Self::Home => return Some(super::viewport::welcome(harnesses, root, home)),
+            Self::Status => super::status::render_for(harnesses, root, home, inner),
             Self::Help => super::help::text(inner),
-            Self::Show(name) => super::cards::show(name.as_deref(), harnesses, state_home).ok()?,
+            Self::Show(name) => super::cards::show(name.as_deref(), harnesses, home).ok()?,
             Self::Plan(name, cap) => {
-                super::cards::plan(name.as_deref(), *cap, harnesses, state_home).ok()?
+                super::cards::plan(name.as_deref(), *cap, harnesses, home).ok()?
             }
+            Self::Graveyard => super::cards_extra::graveyard(harnesses, inner),
+            Self::Theme => super::cards_extra::theme_card("theme updated", inner),
             Self::Other(_) => return None,
         };
         Some(text.lines().map(String::from).collect())

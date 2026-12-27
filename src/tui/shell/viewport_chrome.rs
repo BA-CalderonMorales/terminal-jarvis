@@ -1,12 +1,15 @@
 //! ViewportChrome: frozen top-bar telemetry and composer defaults for one
-//! prompt or overlay session, collected once so keystrokes never re-scan PATH.
+//! prompt or overlay session, backed by `fleet::readiness` memoization so view
+//! transitions never re-scan PATH redundantly.
 
+use super::fleet;
 use crate::contracts::Harness;
 use crate::tui::home;
 use crate::tui::input::Indicator;
-use crate::tui::screen::{paint, Draft, Role};
+use crate::tui::screen::{paint, Align, Draft, Role};
 use std::path::Path;
 
+#[derive(Clone)]
 pub struct ViewportState {
     pub header: String,
     pub cwd: String,
@@ -18,29 +21,24 @@ pub struct ViewportState {
 }
 
 impl ViewportState {
-    pub fn collect(
-        indicator: &Indicator,
-        harnesses: &[Harness],
-        catalog_root: &Path,
-        state_home: &Path,
-    ) -> Self {
-        let o = home::collect(harnesses, catalog_root, state_home);
-        Self::from_overview(indicator, &o, state_home)
+    pub fn collect(ind: &Indicator, hs: &[Harness], root: &Path, home: &Path) -> Self {
+        let active = fleet::active(home);
+        let (_, ready) = fleet::readiness(hs, root, home);
+        Self::from_ready(ind, hs, active.as_deref(), ready, home)
     }
 
     pub fn from_ready(
-        indicator: &Indicator,
-        harnesses: &[Harness],
+        ind: &Indicator,
+        hs: &[Harness],
         active: Option<&str>,
         ready: usize,
-        state_home: &Path,
+        home: &Path,
     ) -> Self {
-        let o = home::from_ready(harnesses, active, ready);
-        Self::from_overview(indicator, &o, state_home)
+        Self::from_overview(ind, &home::from_ready(hs, active, ready), home)
     }
 
     fn from_overview(indicator: &Indicator, o: &home::Overview, state_home: &Path) -> Self {
-        let prefix = format!("{} ", paint(Role::Accent, "❯"));
+        let prefix = format!("{} {} ", paint(Role::Accent, "▎"), paint(Role::Accent, "❯"));
         let tagline = format!(
             "{}{}",
             crate::tui::screen::tagline(&o.name, o.ready, o.total, gate(state_home).as_deref()),
@@ -71,7 +69,7 @@ impl ViewportState {
         format!("{dot} {}{dbg}", paint(role, &self.active))
     }
 
-    pub fn base_draft(&self, section: &str, hint: &str, body: &[String], bottom: bool) -> Draft {
+    pub fn base_draft(&self, section: &str, hint: &str, body: &[String], align: Align) -> Draft {
         Draft {
             header: self.header.clone(),
             cwd: self.cwd.clone(),
@@ -85,7 +83,7 @@ impl ViewportState {
             offset: 0,
             hint: hint.to_string(),
             footer_right: crate::tui::screen::active_theme().to_string(),
-            bottom,
+            align,
         }
     }
 }
@@ -94,5 +92,5 @@ fn gate(state_home: &Path) -> Option<String> {
     crate::gates::selected(state_home)
         .ok()
         .flatten()
-        .map(|selection| selection.name)
+        .map(|s| s.name)
 }

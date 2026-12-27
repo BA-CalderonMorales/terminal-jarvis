@@ -3,6 +3,7 @@
 use super::view::View;
 use super::{status, Next};
 use crate::contracts::Harness;
+use crate::tui::screen::Align;
 use std::path::Path;
 
 pub fn step(
@@ -46,7 +47,7 @@ pub fn step(
                     state.hint = "enter accepts the notice · any other command cancels".into();
                 }
             }
-            state.bottom = true;
+            state.align = Align::Bottom;
             true
         }
         Next::Debug(toggle) => {
@@ -87,7 +88,7 @@ pub fn absorb(
         false
     };
     if replaced {
-        state.bottom = false;
+        state.align = state.view.align();
     }
     state.offset = super::viewport::pinned(&state.body);
     if !crate::tui::screen::active() && !text.is_empty() {

@@ -40,8 +40,15 @@ pub fn handle(
             route(out, action, &merged, harnesses, root, home)
         }
         Resolved::Theme(choice) => {
-            let _ = write!(out, "{}", super::reply::theme(choice.as_deref()));
-            again(false, false, Some(View::Other("Theme".into())))
+            let msg = super::reply::theme(choice.as_deref());
+            if crate::tui::screen::active() {
+                let w = crate::tui::screen::size().inner_cols();
+                let _ = write!(out, "{}", super::cards_extra::theme_card(&msg, w));
+                again(false, false, Some(View::Theme))
+            } else {
+                let _ = write!(out, "{msg}");
+                again(false, false, Some(View::Other("Theme".into())))
+            }
         }
         Resolved::Converse(seed) => Next::Converse(seed),
         Resolved::Debug(toggle) => Next::Debug(toggle),

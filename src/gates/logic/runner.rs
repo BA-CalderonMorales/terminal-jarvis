@@ -1,14 +1,28 @@
+#[path = "runner_report.rs"]
+mod report;
+
+#[cfg(test)]
+pub(crate) use report::outcome_line_for;
+
 use crate::gates::logic::interrupt::{memo_clear, memo_hit, memo_set};
-use crate::gates::logic::live::live_width;
 use crate::gates::logic::loader::load;
 use crate::gates::logic::verdict::{verdict_for, Verdict};
 use crate::gates::structs::state::selected;
 use crate::{context, security};
 use std::path::Path;
 
-/// Runs the enabled gate before a guarded action. A passed scan is memoized
-/// per scanned workspace; blocked carries its message.
+/// Runs the enabled gate before a guarded action (headless stderr reporting).
 pub fn preflight(home: &Path, narrate: bool) -> Result<Verdict, String> {
+    preflight_with(home, narrate, None)
+}
+
+/// Runs the enabled gate, routing status lines through `on_line` when inside
+/// the TUI viewport so raw `eprint!` never bleeds onto the composer row.
+pub fn preflight_with(
+    home: &Path,
+    narrate: bool,
+    mut on_line: Option<&mut dyn FnMut(&str)>,
+) -> Result<Verdict, String> {
     let Some(selection) = selected(home).map_err(|error| error.to_string())? else {
         return Ok(Verdict::Passed);
     };
@@ -22,34 +36,42 @@ pub fn preflight(home: &Path, narrate: bool) -> Result<Verdict, String> {
                 selection.name
             )
         })?;
-    let workspace = std::env::current_dir().ok();
-    let workspace = workspace.map(|path| path.display().to_string());
-    match workspace.as_deref() {
-        Some(workspace) if memo_hit(&gate.name, workspace) => return Ok(Verdict::Passed),
-        _ => {}
-    }
-    if !security::command_on_path(&gate.binary) {
-        eprintln!(
-            "warning: optional gate '{}' is enabled but '{}' is not on PATH; {} Run `terminal-jarvis gate disable` to stop the warning, or install the scanner to start scanning.",
-            gate.name, gate.binary, gate.install_hint
-        );
+    let workspace = std::env::current_dir()
+        .ok()
+        .map(|p| p.display().to_string());
+    if workspace
+        .as_deref()
+        .is_some_and(|ws| memo_hit(&gate.name, ws))
+    {
         return Ok(Verdict::Passed);
     }
-    if narrate {
+    if !security::command_on_path(&gate.binary) {
+        let warn = format!(
+            "optional gate '{}' is enabled but '{}' is not on PATH; {} Run `terminal-jarvis gate disable` to stop the warning, or install the scanner to start scanning.",
+            gate.name, gate.binary, gate.install_hint
+        );
+        if let Some(emit) = on_line.as_deref_mut() {
+            emit(&format!("WARN  {warn}"));
+        } else {
+            eprintln!("warning: {warn}");
+        }
+        return Ok(Verdict::Passed);
+    }
+    if let Some(emit) = on_line.as_deref_mut() {
+        if narrate {
+            emit(&format!("running security gate '{}' ...", gate.name));
+        }
+    } else if narrate {
         eprintln!("running security gate '{}' ...", gate.name);
     } else {
         eprint!("security scan ({}) ...", gate.name);
     }
-    let scan = super::stream::run(gate, narrate)?;
+    let scan = super::stream::run(gate, narrate && on_line.is_none())?;
     if scan.code == 0 {
-        if let Some(workspace) = &workspace {
-            memo_set(&gate.name, workspace);
+        if let Some(ws) = &workspace {
+            memo_set(&gate.name, ws);
         }
-        if narrate {
-            eprintln!("security gate '{}' passed", gate.name);
-        } else if let Some(line) = outcome_line_for(&gate.name, "passed", narrate, scan.heartbeat) {
-            eprintln!("{line}");
-        }
+        report::report_outcome(&gate.name, "passed", narrate, scan.heartbeat, on_line);
         return Ok(Verdict::Passed);
     }
     memo_clear();
@@ -59,37 +81,8 @@ pub fn preflight(home: &Path, narrate: bool) -> Result<Verdict, String> {
         Verdict::Blocked(_) => "blocked",
         Verdict::Passed => unreachable!("handled above"),
     };
-    if let Some(line) = outcome_line_for(&gate.name, state, narrate, scan.heartbeat) {
-        eprintln!("{line}");
-    }
+    report::report_outcome(&gate.name, state, narrate, scan.heartbeat, on_line);
     Ok(verdict)
-}
-
-/// The clean-view outcome line, or none when narrating (the narrated view
-/// has its own prose elsewhere). Pure decision helper, unit-tested on its
-/// own so the values the tui prints are witnessed.
-pub(crate) fn outcome_line_for(
-    gate: &str,
-    state: &str,
-    narrate: bool,
-    heartbeat: bool,
-) -> Option<String> {
-    (!narrate).then(|| outcome_line(gate, state, heartbeat))
-}
-
-/// Rewrites the live "… running …" line in place: CR, the outcome, then
-/// spaces out-padding past the running text (and past any heartbeat ticks
-/// the user saw, so no redraw residue survives). Pure CR/padding, no ESC.
-fn outcome_line(gate: &str, state: &str, heartbeat: bool) -> String {
-    let prefix = format!("security scan ({gate}) ...");
-    let result = format!("security scan ({gate}): {state}");
-    let floor = if heartbeat {
-        live_width(&prefix)
-    } else {
-        prefix.len() + 1
-    };
-    let pad = floor.saturating_sub(result.len()) + 1;
-    format!("\r{result}{}", " ".repeat(pad))
 }
 
 #[cfg(test)]

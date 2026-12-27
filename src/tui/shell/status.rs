@@ -58,7 +58,11 @@ pub fn render_for(
 ) -> String {
     let active = active_name(state_home);
     let ready_set = super::fleet::ready(harnesses, catalog_root, state_home);
-    rows::dashboard(harnesses, &active, &ready_set, inner)
+    let gate = crate::gates::selected(state_home)
+        .ok()
+        .flatten()
+        .map(|s| s.name);
+    rows::dashboard(harnesses, &active, gate.as_deref(), &ready_set, inner)
 }
 
 #[path = "status_rows.rs"]

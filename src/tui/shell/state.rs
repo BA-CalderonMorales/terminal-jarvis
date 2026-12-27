@@ -15,11 +15,40 @@ pub struct LoopState {
     /// Unsubmitted draft (text, cursor, mode) preserved across overlays and ^T.
     pub draft: super::view::EditorDraft,
     pub hint: String,
-    /// Anchor the body to the bottom for logs, consent prompts, and transcripts.
-    pub bottom: bool,
+    /// Vertical placement of the body zone (Center, Top, or Bottom for streams).
+    pub align: crate::tui::screen::Align,
     pub options: args::Options,
     pub debug: bool,
     pub indicator: crate::tui::input::Indicator,
+}
+
+impl LoopState {
+    pub fn boot(
+        harnesses: &[crate::contracts::Harness],
+        root: &std::path::Path,
+        home: &std::path::Path,
+        options: args::Options,
+    ) -> Self {
+        let mut s = Self {
+            converse: None,
+            pending_converse: None,
+            view: super::view::View::Home,
+            offset: 0,
+            draft: super::view::EditorDraft::default(),
+            history: Vec::new(),
+            body: super::viewport::welcome(harnesses, root, home),
+            hint: super::status::modeline(home, false, false),
+            align: crate::tui::screen::Align::Center,
+            options,
+            debug: false,
+            indicator: crate::tui::input::Indicator {
+                active: "none".into(),
+                debug: false,
+            },
+        };
+        super::status::refresh_indicator(&mut s.indicator, home, false);
+        s
+    }
 }
 
 /// An empty line accepts a pending first-use notice; any typed command cancels it.

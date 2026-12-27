@@ -1,4 +1,5 @@
-//! Screen data shapes: terminal geometry (`Size`) and one composed frame (`Draft`).
+//! Screen data shapes: terminal geometry (`Size`), body alignment (`Align`),
+//! and one composed frame (`Draft`).
 
 use super::roles::Role;
 
@@ -22,10 +23,27 @@ impl Size {
         self.rows.saturating_sub(5).max(1)
     }
 
-    /// Inner width between the 1-cell breathing margins.
+    /// Full horizontal inner width between 1-cell breathing side margins.
     pub fn inner_cols(self) -> usize {
         self.cols.saturating_sub(2)
     }
+
+    /// 1-cell left breathing margin whenever width allows both sides.
+    pub fn side_margin(self) -> usize {
+        usize::from(self.cols >= self.inner_cols() + 2)
+    }
+}
+
+/// Vertical and horizontal placement of the body zone inside the full-width canvas.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Align {
+    /// Center vertically when content fits, and center narrower blocks horizontally.
+    Center,
+    /// Anchor to the top rail (long scrollable lists).
+    #[default]
+    Top,
+    /// Anchor to the bottom rail without horizontal recentering (long streams).
+    Bottom,
 }
 
 /// One composed frame. `body` arrives pre-styled; clipping and framing happen in `paint`.
@@ -42,8 +60,7 @@ pub struct Draft {
     pub offset: usize,
     pub hint: String,
     pub footer_right: String,
-    /// Anchor body to the bottom (logs, transcripts, consent decisions).
-    pub bottom: bool,
+    pub align: Align,
 }
 
 #[cfg(test)]

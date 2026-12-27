@@ -7,6 +7,6 @@ fn gate_scans_narrate_only_outside_the_viewport() {
         .unwrap_or_else(|error| error.into_inner());
     crate::tui::screen::resume(true);
     assert!(!narrate());
-    crate::tui::screen::suspend();
+    let _ = crate::tui::screen::suspend();
     assert!(narrate());
 }

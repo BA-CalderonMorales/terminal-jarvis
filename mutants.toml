@@ -64,6 +64,6 @@ exclude_re = [
   "logic/resolve\\.rs:11:5.*replace resolved -> Cow",
   # The non-heartbeat outcome floor (prefix.len() + 1) is always shorter
   # than the outcome text, so -1/*1 produce byte-identical lines for every
-  # real state; the same family at the pad line (91:50) is caught.
-  "runner\\.rs:89:22.*replace \\+ with",
+  # real state; the same family at the pad line (38:59) is caught.
+  "runner_report\\.rs:34:26.*replace \\+ with",
 ]

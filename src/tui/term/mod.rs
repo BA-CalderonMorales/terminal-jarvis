@@ -21,6 +21,14 @@ pub fn enable_raw() -> Option<raw::Guard> {
     raw::enable()
 }
 
+pub fn suspend_raw() -> bool {
+    raw::suspend()
+}
+
+pub fn resume_raw() {
+    raw::resume();
+}
+
 pub fn ansi_enabled_for(stdout_terminal: bool) -> bool {
     stdout_terminal
         && std::env::var_os("NO_COLOR").is_none()

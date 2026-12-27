@@ -20,7 +20,7 @@ fn fresh() -> LoopState {
         offset: 0,
         draft: super::super::view::EditorDraft::default(),
         hint: String::new(),
-        bottom: false,
+        align: crate::tui::screen::Align::Center,
         options: args::Options {
             output: args::OutputMode::Rich,
             no_color: false,

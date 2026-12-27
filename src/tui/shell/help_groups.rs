@@ -11,8 +11,8 @@ pub const KEYS: &[Row] = &[
     ("esc / i", "toggle Normal mode and Insert mode"),
     ("↑ ↓ / j k", "scroll body (Normal) or recall history"),
     (
-        "l / s / , / ?",
-        "Normal shortcuts: agents, status, settings, help",
+        "h / l / s / , / ?",
+        "Normal shortcuts: home, agents, status, settings, help",
     ),
     ("q / ^D", "leave the command center"),
 ];

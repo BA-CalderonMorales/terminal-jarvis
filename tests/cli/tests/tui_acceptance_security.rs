@@ -26,14 +26,25 @@ fn run_after_a_passed_scan_skips_the_scan_again() {
         ],
     );
     let screen = screen::render(&bytes);
-    let scans = screen
+    let spawns = std::fs::read_to_string(fixture.gate_marker_path())
+        .unwrap_or_default()
         .lines()
-        .iter()
-        .filter(|line| line.contains("security scan (acceptance)"))
         .count();
     assert!(
-        scalene(scans),
-        "expected exactly one scan for install+run, saw {scans}:\n{}",
+        scalene(spawns) && screen.contains("security scan (acceptance): passed"),
+        "expected exactly one scan for install+run, saw {spawns} spawns:\n{}",
+        screen.displayed()
+    );
+    let lines = screen.lines();
+    let run_at = lines
+        .iter()
+        .position(|line| line.contains("── run fixture ui ──"))
+        .expect("run fixture ui chapter missing");
+    assert!(
+        lines[run_at..]
+            .iter()
+            .all(|line| !line.contains("security scan (acceptance)")),
+        "unexpected second scan during run:\n{}",
         screen.displayed()
     );
 }

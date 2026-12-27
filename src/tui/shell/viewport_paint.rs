@@ -1,26 +1,30 @@
-//! ViewportPaint: paints the composed frame without reading -- used during
-//! streaming runs, converse turns, and live consent prompts.
+//! ViewportPaint: paints composed frames atomically via DEC 2026 synchronized
+//! output -- tactile left accent rail, live empty placeholder, and stream pulse.
 
 use super::viewport_chrome::ViewportState;
-use crate::tui::screen::{paint, Role};
-use std::io::Write;
+use crate::tui::screen::{emit, emit_hidden, frame, paint, parked, visible_width, Align, Role};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
-/// Paints using cached chrome so streaming loops never re-scan PATH per frame.
+const PULSE: [&str; 4] = ["◇", "◈", "◆", "◈"];
+static STREAM_TICK: AtomicUsize = AtomicUsize::new(0);
+
+/// Paints using cached chrome during idle fallback or active background runs.
 pub fn paint_with_state(
     state: &ViewportState,
     section: &str,
     hint: &str,
     body: &[String],
     offset: usize,
-    bottom: bool,
+    align: Align,
+    running: bool,
 ) {
-    let _ = std::io::stdout().flush();
     let size = crate::tui::screen::size();
-    let mut draft = state.base_draft(section, hint, body, bottom);
-    if let Some(question) = crate::tui::input::prompt_for(size.inner_cols().saturating_sub(2)) {
-        let badge = if question.contains("[y/N]") {
+    let mut draft = state.base_draft(section, hint, body, align);
+    draft.offset = offset;
+    if let Some(q) = crate::tui::input::prompt_for(size.inner_cols().saturating_sub(4)) {
+        let badge = if q.contains("[y/N]") {
             "y/N"
-        } else if question.contains("[Y/n]") {
+        } else if q.contains("[Y/n]") {
             "Y/n"
         } else {
             "y / n"
@@ -28,51 +32,69 @@ pub fn paint_with_state(
         draft.composer_left = paint(Role::Warn, "CONFIRM ACTION");
         draft.composer_right = paint(Role::Warn, badge);
         draft.composer_role = Role::Warn;
-        draft.prompt = format!("{} {question}", paint(Role::Warn, "?"));
-        draft.hint = "y confirm · n cancel · esc abort".to_string();
-        draft.bottom = true;
-    } else if bottom {
-        draft.composer_right = paint(Role::Accent, "RUNNING");
-        draft.composer_role = Role::Accent;
+        draft.prompt = format!("{} {} {q}", paint(Role::Warn, "▎"), paint(Role::Warn, "?"));
+        draft.hint = "y confirm · n cancel · esc abort".into();
+        let cells = visible_width(&draft.prompt) + 1;
+        return emit(&parked(frame(size, &draft), size, cells));
     }
-    draft.offset = offset;
-    let cells = crate::tui::screen::visible_width(&draft.prompt) + 1;
-    let painted = crate::tui::screen::parked(crate::tui::screen::frame(size, &draft), size, cells);
-    print!("{painted}");
-    std::io::stdout().flush().ok();
+    if running {
+        let g = PULSE[STREAM_TICK.fetch_add(1, Ordering::Relaxed) % PULSE.len()];
+        draft.composer_right = paint(Role::Accent, &format!("{g} RUNNING"));
+        draft.composer_role = Role::Accent;
+        draft.prompt = format!(
+            "{} {} {}",
+            paint(Role::Accent, "▎"),
+            paint(Role::Accent, g),
+            paint(Role::Dim, "working in background · esc or ^C to cancel")
+        );
+        return emit_hidden(&frame(size, &draft));
+    }
+    let cells = visible_width(&draft.prompt) + 1;
+    emit(&parked(frame(size, &draft), size, cells));
 }
 
-/// Paints the live composer row with inline cursor tracking and ghost completion.
+/// Paints the live composer row with left accent rail, inline cursor, and ghost/placeholder.
 pub fn paint_prompt(
     s: &super::viewport_raw::Session<'_>,
     ed: &crate::tui::input::Editor,
     mode: super::viewport_nav::Mode,
-    bottom: bool,
+    align: Align,
 ) {
-    use crate::tui::screen::{frame, parked, visible_width};
     let sz = crate::tui::screen::size();
     let budget = sz.inner_cols().saturating_sub(s.state.prefix_cells);
     let (view, cursor_cells) = ed.view_window(budget);
-    let ghost = (mode == super::viewport_nav::Mode::Insert && ed.at_end())
-        .then(|| super::complete::ghost(ed.line(), s.names))
-        .flatten()
-        .filter(|g| visible_width(&view) + visible_width(g) <= budget)
-        .map(|g| paint(Role::Dim, &g))
-        .unwrap_or_default();
-    let hint = if mode == super::viewport_nav::Mode::Normal {
+    let normal = mode == super::viewport_nav::Mode::Normal;
+    let ghost = if !normal && ed.line().is_empty() && budget >= 34 {
+        paint(Role::Dim, "type a command, harness, or ^O palette")
+    } else if !normal && ed.at_end() {
+        super::complete::ghost(ed.line(), s.names)
+            .filter(|g| visible_width(&view) + visible_width(g) <= budget)
+            .map(|g| paint(Role::Dim, &g))
+            .unwrap_or_default()
+    } else {
+        String::new()
+    };
+    let hint = if normal {
         super::viewport_raw::normal_hint()
     } else {
         s.hint
     };
-    let mut draft = s.state.base_draft(s.section, hint, s.body, bottom);
+    let mut draft = s.state.base_draft(s.section, hint, s.body, align);
     draft.offset = *s.offset;
-    draft.prompt = format!("{}{view}{ghost}", s.state.prefix);
-    if mode == super::viewport_nav::Mode::Normal {
+    let prefix = if normal {
+        format!("{} {} ", paint(Role::Warn, "▎"), paint(Role::Warn, "❯"))
+    } else {
+        s.state.prefix.clone()
+    };
+    draft.prompt = format!("{prefix}{view}{ghost}");
+    if normal {
         draft.composer_left = paint(Role::Warn, "NORMAL");
         draft.composer_right = paint(Role::Warn, "esc or i to type");
         draft.composer_role = Role::Warn;
     }
-    let cells = s.state.prefix_cells + cursor_cells;
-    print!("{}", parked(frame(sz, &draft), sz, cells));
-    std::io::stdout().flush().ok();
+    emit(&parked(
+        frame(sz, &draft),
+        sz,
+        s.state.prefix_cells + cursor_cells,
+    ));
 }

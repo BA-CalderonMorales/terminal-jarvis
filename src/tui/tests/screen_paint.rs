@@ -2,7 +2,7 @@
 //! visible row fits `cols`, repaints overwrite in place without erase, and
 //! no heavy box-drawing chrome leaks into the frame.
 
-use crate::tui::screen::{frame, Draft, Role, Size};
+use crate::tui::screen::{frame, Align, Draft, Role, Size};
 
 pub(crate) fn draft() -> Draft {
     Draft {
@@ -18,7 +18,7 @@ pub(crate) fn draft() -> Draft {
         offset: 0,
         hint: "^O palette · ^P agents · ^T theme · esc normal · ? help".into(),
         footer_right: "default".into(),
-        bottom: false,
+        align: Align::Center,
     }
 }
 

@@ -20,33 +20,59 @@ pub struct Authorized<'a> {
 }
 
 pub fn check<'a>(request: Request<'a>, ask: &mut Ask<'_>) -> error::Result<Authorized<'a>> {
-    let Request {
-        harness,
-        plan,
-        extra,
-        options,
-        home,
-        explicit,
-    } = request;
-    guard_policy::check(
-        harness,
-        plan,
-        options,
-        std::io::IsTerminal::is_terminal(&std::io::stdin()),
+    policy(&request)?;
+    guard_intent::check_with(
+        request.harness,
+        request.plan,
+        request.extra,
+        request.options,
+        request.explicit,
+        ask,
     )?;
-    guard_intent::check_with(harness, plan, extra, options, explicit, ask)?;
-    if !options.dry_run {
-        let target = format!("{}:{}", plan.capability, harness.name);
-        crate::gates::preflight(home, options.narrate)
-            .map_err(|message| {
-                error::Failure::safety("gate_blocked", message, "run `terminal-jarvis gate status`")
+    finish(request, None)
+}
+
+pub fn check_streaming<'a>(
+    request: Request<'a>,
+    paint: &mut dyn FnMut(&str),
+) -> error::Result<Authorized<'a>> {
+    policy(&request)?;
+    guard_intent::check_with(
+        request.harness,
+        request.plan,
+        request.extra,
+        request.options,
+        request.explicit,
+        &mut |lead, token, default_yes| super::guard_prompt::ask(paint, lead, token, default_yes),
+    )?;
+    finish(request, Some(paint))
+}
+
+fn policy(request: &Request<'_>) -> error::Result<()> {
+    guard_policy::check(
+        request.harness,
+        request.plan,
+        request.options,
+        std::io::IsTerminal::is_terminal(&std::io::stdin()),
+    )
+}
+
+fn finish<'a>(
+    request: Request<'a>,
+    on_line: Option<&mut dyn FnMut(&str)>,
+) -> error::Result<Authorized<'a>> {
+    if !request.options.dry_run {
+        let target = format!("{}:{}", request.plan.capability, request.harness.name);
+        crate::gates::preflight_with(request.home, request.options.narrate, on_line)
+            .map_err(|msg| {
+                error::Failure::safety("gate_blocked", msg, "run `terminal-jarvis gate status`")
             })
-            .and_then(|verdict| gate_skip::route(options, verdict, &target))?;
+            .and_then(|verdict| gate_skip::route(request.options, verdict, &target))?;
     }
     Ok(Authorized {
-        plan,
-        extra: extra.to_vec(),
-        preview: options.dry_run,
+        plan: request.plan,
+        extra: request.extra.to_vec(),
+        preview: request.options.dry_run,
     })
 }
 

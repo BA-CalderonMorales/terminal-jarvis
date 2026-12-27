@@ -37,4 +37,18 @@ fn cursor_parks_on_the_composer_prompt_row_after_the_prompt() {
         prompt_cells + 1,
         &painted[painted.len().saturating_sub(24)..]
     );
+    let wide = Size {
+        cols: 120,
+        rows: 30,
+    };
+    let wide_painted = parked(frame(wide, &draft()), wide, prompt_cells);
+    let wide_expected = format!(
+        "\x1b[{};{}H",
+        wide.rows - 1,
+        prompt_cells + wide.side_margin()
+    );
+    assert!(
+        wide_painted.ends_with(&wide_expected),
+        "wide cursor must track centered stage margin"
+    );
 }

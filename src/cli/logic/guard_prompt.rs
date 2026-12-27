@@ -20,6 +20,7 @@ pub fn ask(
     }
     crate::tui::input::drain_answer(std::time::Duration::from_millis(150));
     let (row, answer) = guard_ask::in_frame(key, default_yes);
+    drop(_ask);
     paint(row);
     guard_ask::consent(answer)
 }

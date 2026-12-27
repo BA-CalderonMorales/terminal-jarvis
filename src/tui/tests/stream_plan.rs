@@ -14,7 +14,7 @@ fn direct_commands_preserve_the_resolved_capability_and_arguments() {
         offset: 0,
         draft: super::super::view::EditorDraft::default(),
         hint: String::new(),
-        bottom: false,
+        align: crate::tui::screen::Align::Center,
         options: args::Options::default(),
         debug: false,
         indicator: crate::tui::input::Indicator {

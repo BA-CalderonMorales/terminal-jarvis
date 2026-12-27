@@ -10,9 +10,8 @@ mod prompt_impl;
 #[path = "package_report.rs"]
 mod report;
 
-/// `quiet` routes every announcement through `row` instead of stderr, and
-/// turns finding-level prompts into a fail-closed cancel (the streaming
-/// surface cannot leak a prompt under the frame).
+/// `quiet` routes every announcement and warning through `row` instead of stderr,
+/// so the streaming viewport never leaks `eprint!` onto the composer row.
 pub fn check_quiet(
     harness: &Harness,
     plan: &CapabilityPlan,
@@ -34,22 +33,28 @@ pub fn check_quiet(
         })?
         .is_some();
     let Some(package) = plan.package.as_deref() else {
-        return uncheckable(harness, plan, gate_on);
+        return report::uncheckable(harness, plan, gate_on, quiet, row);
     };
     if !gate_on {
-        return report::warn_ok(&format!(
+        let msg = format!(
             "{} {} without a vulnerability check; `terminal-jarvis gate enable trivy` scans installs",
             report::verb(plan.capability),
             harness.name
-        ));
+        );
+        return report::warn_ok(quiet, row, &msg);
     }
     report::announce(package, options, quiet, row);
     match security::package_check(package) {
         None => {
-            report::quiet_done(options, "skipped");
-            report::warn_ok(&format!(
+            if quiet {
+                row("package check: skipped");
+            } else {
+                report::quiet_done(options, "skipped");
+            }
+            let msg = format!(
                 "cannot pre-check {package} (npm and trivy must be on PATH); continuing without a package scan"
-            ))
+            );
+            report::warn_ok(quiet, row, &msg)
         }
         Some(verdict) if verdict.clean => {
             report::clean(package, options, quiet, row);
@@ -74,20 +79,6 @@ pub fn check_quiet(
             prompt_impl::continue_prompt(harness, plan, package, options)
         }
     }
-}
-
-/// Rewrites the live "package check ..." line with the outcome.
-fn uncheckable(harness: &Harness, plan: &CapabilityPlan, gate_on: bool) -> error::Result<()> {
-    let tail = if gate_on {
-        "uses a custom installer that cannot be pre-scanned; continuing"
-    } else {
-        "runs without a vulnerability check; `terminal-jarvis gate enable trivy` scans installs"
-    };
-    report::warn_ok(&format!(
-        "{}'s {} {tail}",
-        harness.name,
-        report::verb(plan.capability)
-    ))
 }
 
 #[cfg(test)]

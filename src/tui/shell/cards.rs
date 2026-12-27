@@ -1,8 +1,9 @@
-//! Cards: theme-unified TUI `show` card (delegating `plan` and row helpers to `cards_plan`).
+//! Cards: centered-stage TUI `show` card matching Home/Status typography
+//! (delegating `plan` and width-aware row helpers to `cards_plan`).
 
 use crate::cli::wrap;
 use crate::contracts::{Capability, Harness};
-use crate::tui::screen::{paint, section, Role};
+use crate::tui::screen::{center_line, centered_section, paint, Role};
 use std::path::Path;
 
 #[path = "cards_plan.rs"]
@@ -12,17 +13,19 @@ use plan_card::{find, support_role, wrapped_pair};
 
 pub fn show(name: Option<&str>, harnesses: &[Harness], home: &Path) -> Result<String, String> {
     let harness = find(name, harnesses, home)?;
-    let width = crate::tui::screen::size().inner_cols().min(92);
-    let mut lines = vec![format!(
-        "{} {}",
+    let width = crate::tui::screen::size().inner_cols();
+    let title = format!(
+        "{}  {} {}",
+        paint(Role::Accent, "◆"),
         paint(Role::Title, &harness.display),
         paint(Role::Dim, &format!("({})", harness.name))
-    )];
+    );
+    let mut lines = vec![center_line(&title, width)];
     for line in wrap(&harness.description, width) {
-        lines.push(paint(Role::Dim, &line));
+        lines.push(center_line(&paint(Role::Dim, &line), width));
     }
     lines.push(String::new());
-    lines.push(section("the facts", Role::Accent, width));
+    lines.push(centered_section("The Facts", Role::Accent, width));
     lines.extend(wrapped_pair(
         "binary",
         &harness.binary,
@@ -43,7 +46,7 @@ pub fn show(name: Option<&str>, harnesses: &[Harness], home: &Path) -> Result<St
         lines.extend(wrapped_pair("retirement", &note, 10, Role::Warn, width));
     }
     lines.push(String::new());
-    lines.push(section("what it can do", Role::Accent2, width));
+    lines.push(centered_section("Capabilities", Role::Accent2, width));
     let sum_w = width.saturating_sub(25).max(12);
     for plan in &harness.capabilities {
         let chip = paint(
