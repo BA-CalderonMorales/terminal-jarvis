@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.27] - 2026-12-26
+
+### Added
+
+- **tui**: full-width centered Command Center, prism-bloom intro, clean install streaming, and updated demo (#249)
+- **tui**: redesign TUI as 4-zone Command Center with palette, inline editor, and themed cards (#248)
+
 ## [0.1.26] - 2026-12-26
 
 ### Added
