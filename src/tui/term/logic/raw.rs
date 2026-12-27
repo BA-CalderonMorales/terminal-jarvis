@@ -51,23 +51,31 @@ pub fn enable() -> Option<Guard> {
 }
 
 /// Temporarily restores cooked mode for an external child process or chat mode.
-pub fn suspend() {
-    if DEPTH.load(Ordering::Acquire) == 0 || SUSPENDED.swap(true, Ordering::AcqRel) {
-        return;
+/// Returns `false` if `stty` fails to restore cooked mode.
+pub fn suspend() -> bool {
+    if DEPTH.load(Ordering::Acquire) == 0 || SUSPENDED.load(Ordering::Acquire) {
+        return true;
     }
-    if let Ok(guard) = SAVED.lock() {
-        if let Some(state) = guard.as_deref() {
-            stty(&[state]);
-        }
+    let ok = SAVED
+        .lock()
+        .ok()
+        .and_then(|guard| guard.as_deref().and_then(|state| stty(&[state])))
+        .is_some();
+    if ok {
+        SUSPENDED.store(true, Ordering::Release);
     }
+    ok
 }
 
 /// Re-applies raw mode after a child process returns to the viewport.
+/// Retains `SUSPENDED` on failure so the next `enable()` retries or falls back.
 pub fn resume() {
-    if DEPTH.load(Ordering::Acquire) == 0 || !SUSPENDED.swap(false, Ordering::AcqRel) {
+    if DEPTH.load(Ordering::Acquire) == 0 || !SUSPENDED.load(Ordering::Acquire) {
         return;
     }
-    let _ = stty(&["raw", "-echo"]);
+    if stty(&["raw", "-echo"]).is_some() {
+        SUSPENDED.store(false, Ordering::Release);
+    }
 }
 
 fn stty(args: &[&str]) -> Option<String> {

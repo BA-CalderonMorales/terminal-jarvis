@@ -39,8 +39,9 @@ mod nav_strip;
 pub fn top_rule(draft: &Draft, inner: usize, body_rows: usize) -> String {
     let badge = scroll::badge(draft.offset, draft.body.len(), body_rows);
     let clean = sanitize::keep_color(&draft.section);
-    let left = nav_strip::render(&clean, inner);
     let right = (!badge.is_empty()).then(|| theme::paint(Role::Accent, &badge));
+    let reserve = right.as_deref().map_or(0, |r| canvas::visible_width(r) + 8);
+    let left = nav_strip::render(&clean, inner.saturating_sub(reserve));
     titled_rule(left.as_deref(), right.as_deref(), Role::Rule, inner)
 }
 

@@ -64,7 +64,7 @@ impl View {
             Action::Graveyard => Some(Self::Graveyard),
             Action::Gate(_) | Action::Security(_) => Some(Self::Other("Security".into())),
             Action::Settings(_) => Some(Self::Other("Settings".into())),
-            Action::Use(_) => Some(Self::Home),
+            Action::Use(_) => Some(Self::Other("Command Center".into())),
             Action::Current => Some(Self::Other("Active".into())),
             _ => None,
         }

@@ -9,6 +9,7 @@ use crate::tui::input::Indicator;
 use crate::tui::screen::{paint, Align, Draft, Role};
 use std::path::Path;
 
+#[derive(Clone)]
 pub struct ViewportState {
     pub header: String,
     pub cwd: String,

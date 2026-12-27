@@ -21,8 +21,8 @@ pub fn enable_raw() -> Option<raw::Guard> {
     raw::enable()
 }
 
-pub fn suspend_raw() {
-    raw::suspend();
+pub fn suspend_raw() -> bool {
+    raw::suspend()
 }
 
 pub fn resume_raw() {

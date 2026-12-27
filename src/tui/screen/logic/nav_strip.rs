@@ -13,13 +13,11 @@ const TABS: [(&str, &str); 5] = [
 
 /// Renders either the 5-tab navigation strip (for primary views on wide enough
 /// stages), a `Home › View` breadcrumb (for detail/card views), or compact text.
-pub(super) fn render(section: &str, inner: usize) -> Option<String> {
+pub(super) fn render(section: &str, avail: usize) -> Option<String> {
     if section.is_empty() {
         return None;
     }
-    if inner < 58 {
-        return Some(paint(Role::Dim, section));
-    }
+    let compact = || Some(paint(Role::Dim, section));
     if TABS.iter().any(|(key, _)| *key == section) {
         let sep = format!(" {} ", paint(Role::Rule, "·"));
         let strip = TABS
@@ -33,12 +31,21 @@ pub(super) fn render(section: &str, inner: usize) -> Option<String> {
             })
             .collect::<Vec<_>>()
             .join(&sep);
-        return Some(strip);
+        return if crate::tui::screen::visible_width(&strip) + 4 <= avail && avail >= 52 {
+            Some(strip)
+        } else {
+            compact()
+        };
     }
-    Some(format!(
+    let crumb = format!(
         "{} {} {}",
         paint(Role::Dim, "Home"),
         paint(Role::Rule, "›"),
         paint(Role::Accent, section)
-    ))
+    );
+    if crate::tui::screen::visible_width(&crumb) + 4 <= avail {
+        Some(crumb)
+    } else {
+        compact()
+    }
 }

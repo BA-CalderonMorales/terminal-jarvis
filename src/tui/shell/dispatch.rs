@@ -21,8 +21,14 @@ pub fn run(
         crate::cli::args::Action::Update(Some(name)) => Some((name.clone(), "updated")),
         _ => None,
     };
+    let suspended = match crate::tui::screen::suspend() {
+        Ok(was) => was,
+        Err(msg) => {
+            let _ = writeln!(out, "{msg}");
+            return false;
+        }
+    };
     crate::tui::sigint::child_running(true);
-    let suspended = crate::tui::screen::suspend();
     let outcome = dispatch(action, options, harnesses, catalog_root, state_home);
     crate::tui::screen::resume(suspended);
     crate::tui::sigint::child_running(false);

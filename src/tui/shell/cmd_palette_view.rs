@@ -11,9 +11,13 @@ pub fn window(palette: &CmdPalette, inner: usize, body_rows: usize) -> Vec<Strin
     if shown.is_empty() {
         let heading = format!("No commands match \"{}\"", palette.filter);
         let tip = "Backspace edits · ^U clears · Esc closes";
+        let full = |s: String| {
+            let c = center_line(&clip_line(&s, inner), inner);
+            format!("{c}{}", " ".repeat(inner.saturating_sub(visible_width(&c))))
+        };
         return vec![
-            center_line(&clip_line(&paint(Role::Title, &heading), inner), inner),
-            center_line(&clip_line(&paint(Role::Dim, tip), inner), inner),
+            full(paint(Role::Title, &heading)),
+            full(paint(Role::Dim, tip)),
         ];
     }
     let head = if body_rows >= 9 {

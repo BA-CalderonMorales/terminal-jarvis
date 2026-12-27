@@ -47,7 +47,16 @@ pub fn prompt(
             draft: &mut state_loop.draft,
             names: &names,
         };
-        match super::viewport_raw::run(&mut session, state_loop.align) {
+        let ind = state_loop.indicator.clone();
+        let mut refresh = || {
+            super::viewport_chrome::ViewportState::collect(
+                &ind,
+                harnesses,
+                catalog_root,
+                state_home,
+            )
+        };
+        match super::viewport_raw::run(&mut session, state_loop.align, &mut refresh) {
             super::viewport_raw::PromptResult::Input(line) => return Some(line),
             super::viewport_raw::PromptResult::ThemeCycled => {
                 if let Some(body) = state_loop

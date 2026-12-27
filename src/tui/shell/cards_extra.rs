@@ -7,7 +7,7 @@ pub use panel::{panel_title, styled_panel};
 
 use crate::cli::wrap;
 use crate::contracts::Harness;
-use crate::tui::screen::{center_line, centered_section, paint, Role};
+use crate::tui::screen::{center_line, centered_section, paint, visible_width, Role};
 
 pub fn graveyard(harnesses: &[Harness], inner: usize) -> String {
     let width = inner;
@@ -35,7 +35,7 @@ pub fn graveyard(harnesses: &[Harness], inner: usize) -> String {
         let Some(s) = &h.sunset else { continue };
         let adj = h.retirement_adjective(&today).unwrap_or("retired");
         let g = if adj == "retiring" { "◐" } else { "×" };
-        lines.push(format!(
+        let meta = format!(
             "  {} {}  {} {}  {} {}",
             paint(Role::Warn, g),
             paint(Role::Title, &h.name),
@@ -43,7 +43,21 @@ pub fn graveyard(harnesses: &[Harness], inner: usize) -> String {
             paint(Role::Dim, &s.at),
             paint(Role::Dim, "→"),
             paint(Role::Ok, s.successor())
-        ));
+        );
+        if visible_width(&meta) <= width {
+            lines.push(meta);
+        } else {
+            lines.push(format!(
+                "  {} {}  {}",
+                paint(Role::Warn, g),
+                paint(Role::Title, &h.name),
+                paint(Role::Warn, adj)
+            ));
+            let detail = format!("{} → {}", s.at, s.successor());
+            for part in wrap(&detail, width.saturating_sub(4)) {
+                lines.push(format!("    {}", paint(Role::Ok, &part)));
+            }
+        }
         for note in wrap(&s.note, width.saturating_sub(6)) {
             lines.push(format!("    {}", paint(Role::Dim, &note)));
         }

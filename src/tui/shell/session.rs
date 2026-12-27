@@ -17,11 +17,9 @@ pub fn run(
     home: &Path,
 ) -> bool {
     match action {
-        Action::Run(_)
-        | Action::Direct { .. }
-        | Action::Install(_)
-        | Action::Update(_)
-        | Action::Uninstall(Some(_)) => frame(out, action, options, hs, root, home),
+        Action::Run(_) | Action::Direct { .. } | Action::Uninstall(Some(_)) => {
+            frame(out, action, options, hs, root, home)
+        }
         other => super::canonical::run(out, other, options, hs, root, home),
     }
 }
@@ -37,8 +35,14 @@ fn frame(
     let started = Instant::now();
     let label = command_label(&action);
     let _ = writeln!(out, "{}", style::dim(chapter(&label).as_str()));
+    let suspended = match crate::tui::screen::suspend() {
+        Ok(was) => was,
+        Err(msg) => {
+            let _ = writeln!(out, "{}", style::error(msg));
+            return false;
+        }
+    };
     crate::tui::sigint::child_running(true);
-    let suspended = crate::tui::screen::suspend();
     let outcome = dispatch(action, options, hs, root, home);
     crate::tui::screen::resume(suspended);
     crate::tui::sigint::child_running(false);

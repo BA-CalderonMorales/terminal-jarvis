@@ -32,7 +32,7 @@ pub fn styled_panel(title: &str, raw: &str, inner: usize) -> String {
     ];
     for line in raw.lines() {
         let t = line.trim();
-        if t.is_empty() || t.starts_with('+') || t.chars().all(|c| "-=+".contains(c)) {
+        if t.is_empty() || t.chars().all(|c| "-=+".contains(c)) {
             continue;
         }
         let clean = t.trim_matches('|').trim();

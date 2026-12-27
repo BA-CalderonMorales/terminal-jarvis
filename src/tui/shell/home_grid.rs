@@ -69,21 +69,24 @@ pub(super) fn fleet_block(
 pub(super) fn actions_block(width: usize) -> Vec<String> {
     let sep = format!("  {}  ", paint(Role::Dim, "·"));
     let item = |k: &str, d: &str| format!("{} {}", paint(Role::Label, k), paint(Role::Dim, d));
-    let row1 = [
+    let all = [
         item("^O", "palette"),
         item("^P", "agents"),
         item("^T", "theme"),
-    ]
-    .join(&sep);
-    let row2 = [
         item("status", "readiness"),
         item("settings", "flags"),
         item("?", "help"),
-    ]
-    .join(&sep);
-    vec![
-        centered_section("Quick Actions", Role::Accent2, width),
-        center_line(&row1, width),
-        center_line(&row2, width),
-    ]
+    ];
+    let per_row = if width >= 48 {
+        3
+    } else if width >= 30 {
+        2
+    } else {
+        1
+    };
+    let mut out = vec![centered_section("Quick Actions", Role::Accent2, width)];
+    for chunk in all.chunks(per_row) {
+        out.push(center_line(&chunk.join(&sep), width));
+    }
+    out
 }

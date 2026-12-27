@@ -1,7 +1,5 @@
 //! Screen face: boots the full-viewport frame when the terminal can hold it,
-//! tears it down for child runs, and watches for resizes. Chat mode stays
-//! the fallback whenever geometry, termcap, or tty-ness says otherwise --
-//! "just works" beats clever.
+//! tears it down for child runs, and falls back to chat mode on narrow terminals.
 
 use super::structs::Size;
 use std::io::{self, Write};
@@ -58,16 +56,19 @@ pub fn ensure_usable() {
     }
 }
 
-/// Leaves the viewport so a child owns the real terminal; returns whether
-/// [`resume`] must restore it.
-pub fn suspend() -> bool {
-    let was = ACTIVE.swap(false, Ordering::AcqRel);
-    if was {
-        crate::tui::term::suspend_raw();
-        print!("\x1b[?1049l");
-        io::stdout().flush().ok();
+/// Leaves the viewport so a child owns the real terminal; returns `Ok(true)`
+/// when [`resume`] must restore it, or `Err` if raw-mode teardown failed.
+pub fn suspend() -> Result<bool, &'static str> {
+    if !ACTIVE.load(Ordering::Acquire) {
+        return Ok(false);
     }
-    was
+    if !crate::tui::term::suspend_raw() {
+        return Err("could not restore terminal for child");
+    }
+    ACTIVE.store(false, Ordering::Release);
+    print!("\x1b[?1049l");
+    io::stdout().flush().ok();
+    Ok(true)
 }
 
 pub fn resume(was: bool) {

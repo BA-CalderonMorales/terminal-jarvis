@@ -25,7 +25,11 @@ pub enum PromptResult {
     Dead,
 }
 
-pub fn run(session: &mut Session<'_>, align: Align) -> PromptResult {
+pub fn run(
+    session: &mut Session<'_>,
+    align: Align,
+    refresh: &mut dyn FnMut() -> ViewportState,
+) -> PromptResult {
     let saved = session.draft.take();
     let mut editor = Editor::default();
     if !saved.text.is_empty() {
@@ -51,16 +55,24 @@ pub fn run(session: &mut Session<'_>, align: Align) -> PromptResult {
                 crate::tui::screen::cycle_theme();
                 return PromptResult::ThemeCycled;
             }
-            Flow::Palette => match cmd_palette_run::open(session.state) {
+            Flow::Palette => match cmd_palette_run::open(session.state, refresh) {
                 PalettePick::Run(cmd) => {
                     save_draft(&editor, mode == Mode::Normal, session.draft);
                     return PromptResult::Input(cmd);
                 }
-                PalettePick::Prefill(text) => {
+                PalettePick::Prefill { text, themed } => {
                     editor.rewrite(&text);
                     mode = Mode::Insert;
+                    if themed {
+                        save_draft(&editor, false, session.draft);
+                        return PromptResult::ThemeCycled;
+                    }
                 }
-                PalettePick::Closed => {}
+                PalettePick::Closed { themed } if themed => {
+                    save_draft(&editor, mode == Mode::Normal, session.draft);
+                    return PromptResult::ThemeCycled;
+                }
+                PalettePick::Closed { .. } => {}
             },
             Flow::Submit(line) => {
                 save_draft(&editor, mode == Mode::Normal, session.draft);
