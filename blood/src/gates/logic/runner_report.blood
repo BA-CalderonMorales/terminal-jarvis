@@ -1,0 +1,34 @@
+namespace terminal_jarvis.gates
+
+pub fn outcome_line_for(gate: str, state: str, narrate: bool, hb: bool) -> Option<str> {
+    if narrate {
+        return .None
+    }
+    let prefix = "security scan (${gate}) ..."
+    let result = "security scan (${gate}): ${state}"
+    let floor = if hb { live_width(prefix) } else { prefix.len() + 1u64 }
+    let pad = if floor > result.len() { floor - result.len() + 1u64 } else { 1u64 }
+    let out = "\r${result}"
+    let i: u64 = 0u64
+    loop {
+        if i >= pad { break }
+        out.push(" ")
+        i = i + 1u64
+    }
+    .Some(out)
+}
+
+pub fn report_outcome(gate: str, state: str, narrate: bool, heartbeat: bool, emit_to_vec: bool, mut lines_out: Vec<str>) needs { std.sys.Stdio } {
+    if emit_to_vec {
+        let msg = if narrate {
+            "security gate '${gate}' ${state}"
+        } else {
+            "security scan (${gate}): ${state}"
+        }
+        lines_out.push(msg)
+    } else if narrate && state == "passed" {
+        std.sys.Stdio.eprintln("security gate '${gate}' passed")
+    } else if outcome_line_for(gate, state, narrate, heartbeat) is .Some(line) {
+        std.sys.Stdio.eprintln(line)
+    }
+}

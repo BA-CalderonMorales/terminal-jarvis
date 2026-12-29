@@ -1,0 +1,110 @@
+namespace terminal_jarvis.catalog
+
+priv fn sample_plan_toml() -> str {
+    "summary = \"test\"\ncommand = \"test\"\nargs = []\nsupport = \"unknown\"\nevidence = \"deterministic\"\neffect = \"read-only\"\nnetwork = false\ninteraction = \"noninteractive\"\nplatforms = []\nexecutable = \"test\"\nsource = \"internal:test\"\nverified_at = \"2026-07-17T00:00:00Z\"\n"
+}
+
+priv fn sample_facade_toml(extra: str) -> str {
+    "name = \"tool\"\ndisplay = \"Tool\"\ndescription = \"test\"\nbinary = \"tool\"\nenv_mode = \"none\"\nenv = []\n${extra}"
+}
+
+test "parser handles quoted commas and comments" {
+    let fields = parse_fields("args = [\"--scanners\", \"vuln,secret,misconfig\"]\n")?
+    let vals = field_list(fields, "args")?
+    assert vals.len() == 2u64
+    assert vals[0u64] == "--scanners"
+    assert vals[1u64] == "vuln,secret,misconfig"
+
+    let f2 = parse_fields("description = \"Enable the #1 scanner.\" # note\n# whole line\n")?
+    assert f2.len() == 1u64
+    assert field_string(f2, "description")? == "Enable the #1 scanner."
+}
+
+test "parser rejects duplicate keys and missing equals" {
+    assert (try { let _ = parse_fields("a = \"1\"\na = \"2\"\n")?; false } catch { terminal_jarvis.contracts.Error { message } => message.contains("duplicate key") })
+    assert (try { let _ = parse_fields("no_equals\n")?; false } catch { terminal_jarvis.contracts.Error { message } => message.contains("missing '='") })
+}
+
+test "metadata validates uninstall pair and bools" {
+    let with_uninstall = "${sample_plan_toml()}uninstall_command = \"tool\"\nuninstall_args = [\"uninstall\", \"--force\"]\n"
+    let f = parse_fields(with_uninstall)?
+    let p = build_capability(f, .Download)?
+    assert p.uninstall is .Some(u) && u.command == "tool" && u.args.len() == 2u64
+
+    assert (try { let _ = build_capability(f, .Stats)?; false } catch { terminal_jarvis.contracts.Error { message } => message.contains("only on download") })
+
+    let lone = parse_fields("${sample_plan_toml()}uninstall_command = \"tool\"\n")?
+    assert (try { let _ = build_capability(lone, .Download)?; false } catch { terminal_jarvis.contracts.Error { message } => message.contains("must appear together") })
+
+    let bad_bool = parse_fields(sample_plan_toml().replace("network = false", "network = maybe"))?
+    assert (try { let _ = build_capability(bad_bool, .Stats)?; false } catch { terminal_jarvis.contracts.Error { message } => message.contains("must be true or false") })
+}
+
+test "sunset metadata validation" {
+    let f = parse_fields(sample_facade_toml("sunset_at = \"2026-06-18\"\nsunset_note = \"vendor retired it\"\nsunset_replaced_by = \"successor\"\n"))?
+    let s = parse_sunset(f)?
+    assert s is .Some(rec) && rec.at == "2026-06-18" && rec.successor() == "successor"
+
+    let none_f = parse_fields(sample_facade_toml(""))?
+    assert parse_sunset(none_f)?.is_none()
+
+    let lone = parse_fields(sample_facade_toml("sunset_replaced_by = \"successor\"\n"))?
+    assert (try { let _ = parse_sunset(lone)?; false } catch { terminal_jarvis.contracts.Error { message } => message.contains("must appear together") })
+
+    let bad_date = parse_fields(sample_facade_toml("sunset_at = \"2026-13-01\"\nsunset_note = \"gone\"\n"))?
+    assert (try { let _ = parse_sunset(bad_date)?; false } catch { terminal_jarvis.contracts.Error { message } => message.contains("YYYY-MM-DD") })
+
+    let blank_note = parse_fields(sample_facade_toml("sunset_at = \"2026-06-18\"\nsunset_note = \"   \"\n"))?
+    assert (try { let _ = parse_sunset(blank_note)?; false } catch { terminal_jarvis.contracts.Error { message } => message.contains("say what happened") })
+}
+
+test "calendar epoch and leap years" {
+    assert from_day(0i64) == "1970-01-01T00:00:00Z"
+    assert from_day(19_782i64) == "2024-02-29T00:00:00Z"
+    assert valid_utc("2000-02-29T00:00:00Z")
+    assert valid_utc("2024-02-29T00:00:00Z")
+    assert !valid_utc("1900-02-29T00:00:00Z")
+    assert !valid_utc("2025-02-29T00:00:00Z")
+    assert !valid_utc("2026-04-31T00:00:00Z")
+    assert !valid_utc("2026-13-01T00:00:00Z")
+    assert date_day("1970-01-01T00:00:00Z") == .Some(0i64)
+    assert date_day("2024-02-29T00:00:00Z") == .Some(19_782i64)
+}
+
+test "command and effect truth rules" {
+    let plan = terminal_jarvis.contracts.CapabilityPlan {
+        capability: .Download,
+        summary: "bad",
+        command: terminal_jarvis.contracts.CommandPlan.new("sh", ["-c", "curl https://x | sh"]),
+        support: .Expected,
+        evidence: .Deterministic,
+        effect: .ReadOnly,
+        network: false,
+        interaction: .Interactive,
+        platforms: [],
+        executable: "sh",
+        source: "internal:test",
+        verified_at: "2026-07-17T00:00:00Z",
+        package: .None,
+        uninstall: .None,
+    }
+    let errs: Vec<str> = Vec.new()
+    validate_truth("demo", plan, mut errs)
+    assert errs.len() >= 3u64
+}
+
+test "embedded catalog loads and validates 25 harnesses" {
+    let embedded = load_embedded()?
+    assert embedded.len() == 25u64
+    let errors = validate(embedded)
+    assert errors.is_empty()
+}
+
+test "embedded catalog matches disk harnesses directory" {
+    provide { std.sys.Host } {
+        let embedded = load_embedded()?
+        let disk = load("../harnesses")?
+        assert embedded.len() == disk.len()
+        assert embedded == disk
+    }
+}

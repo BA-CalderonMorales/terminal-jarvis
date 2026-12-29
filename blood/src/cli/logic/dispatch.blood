@@ -1,0 +1,75 @@
+namespace terminal_jarvis.cli
+
+pub fn dispatch(action: Action, options: Options, harnesses: Vec<terminal_jarvis.contracts.Harness>, catalog_root: str, home: str, style: Style, term_w: u64) -> (i32, str) needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Process, std.sys.Stdio } fails { Failure } {
+    match action {
+        .List => (0i32, output_list(style, harnesses, terminal_jarvis.catalog.today_utc(), term_w)),
+        .Graveyard => (0i32, output_graveyard(style, harnesses, terminal_jarvis.catalog.today_utc(), term_w)),
+        .Current => (0i32, output_current(style, dispatch_session(home)?, term_w)),
+        .Use { harness } => {
+            let h = find_harness(harnesses, harness)?
+            try {
+                terminal_jarvis.context.save_session(home, h.name)?
+            } catch {
+                terminal_jarvis.contracts.Error { message } => fail session_write_error(home, message),
+            }
+            (0i32, output_selected(style, h.name, term_w))
+        }
+        .Show { harness } => {
+            let name = active_or_arg(harness, home)?
+            let h = find_harness(harnesses, name)?
+            (0i32, output_show(style, h, term_w))
+        }
+        .Plan { harness, capability } => {
+            let name = active_or_arg(harness, home)?
+            let h = find_harness(harnesses, name)?
+            (0i32, output_plan(style, h, capability, terminal_jarvis.catalog.today_utc(), term_w))
+        }
+        .Run { args } => guard_run(args, options, harnesses, home, term_w)?,
+        .Direct { harness, extra } => guard_direct(harness, extra, options, harnesses, home, term_w)?,
+        .Install { harness } => {
+            let name = active_or_arg(harness, home)?
+            guard_capability(harnesses, name, .Download, options, home, term_w)?
+        }
+        .Uninstall { harness } => {
+            let name = active_or_arg(harness, home)?
+            uninstall_run(harnesses, name, options, style, term_w)?
+        }
+        .Update { harness: .None } if options.dry_run => {
+            let rows: Vec<Vec<str>> = Vec.new()
+            for h in harnesses {
+                if terminal_jarvis.security.command_on_path(h.binary) {
+                    if h.plan(.Update) is .Some(p) {
+                        rows.push([h.name.clone(), p.command.render()])
+                    }
+                }
+            }
+            let body = if style.plain {
+                let out = ""
+                for r in rows { out.push("${r[0u64]}: ${r[1u64]}\n") }
+                out
+            } else {
+                table_render(style, "Harness Updates", ["HARNESS", "COMMAND"], rows, term_w)
+            }
+            (0i32, body)
+        }
+        .Update { harness } => {
+            let name = active_or_arg(harness, home)?
+            guard_capability(harnesses, name, .Update, options, home, term_w)?
+        }
+        .Auth { args } => dispatch_auth(args, harnesses, style, term_w)?,
+        .Config { args } => dispatch_config(args, catalog_root, home, style, term_w)?,
+        .Cache { args } => dispatch_cache(args, style, term_w)?,
+        .Security { args } => dispatch_security(args, harnesses, style, term_w)?,
+        .Gate { args } => dispatch_gate(args, options, home, style, term_w)?,
+        .Settings { args } => dispatch_settings(args, options, home, style)?,
+        .Legacy { command } => fail fail_unavailable(
+            "removed_command",
+            "${command} was removed with the v0.1 catalog rewrite",
+            "use list, show, plan, run, install, update, auth, or security",
+        ),
+        .Help => (0i32, help_text(style, term_w)),
+        .CommandHelp { command } => (0i32, command_help_text(command)),
+        .Version { verbose } => (0i32, version_text(style, verbose, catalog_root, home, term_w)),
+        _ => fail fail_unavailable("not_implemented", "command is pending Slice 3B/4 port", "use the Rust binary for this command"),
+    }
+}

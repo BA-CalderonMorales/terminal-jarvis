@@ -1,0 +1,91 @@
+namespace terminal_jarvis.converse
+
+priv const BUBBLE_MAX: u64 = 60u64
+
+pub fn render_header(transcript: Transcript) -> Vec<str> {
+    [
+        "── converse: ${transcript.a} ⇄ ${transcript.b} ──",
+        "topic: ${transcript.topic}",
+        "",
+    ]
+}
+
+pub fn render_turns(transcript: Transcript, from: u64, width: u64) -> Vec<str> {
+    let lines: Vec<str> = Vec.new()
+    let i = from
+    loop {
+        if i >= transcript.turns.len() { break }
+        let turn = transcript.turns[i]
+        let left = turn.speaker == transcript.a
+        for row in render_bubble(turn.speaker, turn.text, width, left) {
+            lines.push(row.clone())
+        }
+        lines.push("")
+        i = i + 1u64
+    }
+    lines
+}
+
+priv fn repeat_str(s: str, count: u64) -> str {
+    let out = ""
+    let i: u64 = 0u64
+    loop {
+        if i >= count { break }
+        out.push(s)
+        i = i + 1u64
+    }
+    out
+}
+
+priv fn wrap_simple(text: str, width: u64) -> Vec<str> {
+    let target = if width == 0u64 { 1u64 } else { width }
+    let out: Vec<str> = Vec.new()
+    for para in text.lines() {
+        let cur = ""
+        for word in para.split(" ") {
+            if word.is_empty() { continue }
+            if cur.is_empty() {
+                cur = word.clone()
+            } else if std.text.str_width(cur) + 1u64 + std.text.str_width(word) <= target {
+                cur.push(" ")
+                cur.push(word)
+            } else {
+                out.push(cur)
+                cur = word.clone()
+            }
+        }
+        if !cur.is_empty() {
+            out.push(cur)
+        }
+    }
+    if out.is_empty() {
+        out.push("")
+    }
+    out
+}
+
+priv fn render_bubble(speaker: str, text: str, width: u64, left: bool) -> Vec<str> {
+    let raw_w = if width > 6u64 { width - 6u64 } else { 0u64 }
+    let bubble_w = std.num.clamp(raw_w, 24u64, BUBBLE_MAX)
+    let text_w = if bubble_w > 4u64 { bubble_w - 4u64 } else { 0u64 }
+    let spk_w = std.text.str_width(speaker)
+    let rule_len = if bubble_w > spk_w + 5u64 { bubble_w - (spk_w + 5u64) } else { 0u64 }
+    let out: Vec<str> = ["╭─ ${speaker} ${repeat_str("─", rule_len)}╮"]
+    for line in wrap_simple(text, text_w) {
+        let cells = std.text.str_width(line)
+        let pad = if text_w > cells { text_w - cells } else { 0u64 }
+        out.push("│ ${line}${repeat_str(" ", pad)} │")
+    }
+    let bot_w = if bubble_w > 2u64 { bubble_w - 2u64 } else { 0u64 }
+    out.push("╰${repeat_str("─", bot_w)}╯")
+    let indent = if left || width <= bubble_w + 1u64 { 0u64 } else { width - bubble_w - 1u64 }
+    if indent == 0u64 {
+        return out
+    }
+    let pad = repeat_str(" ", indent)
+    let shifted: Vec<str> = Vec.new()
+    for row in out {
+        shifted.push("${pad}${row}")
+    }
+    shifted
+}

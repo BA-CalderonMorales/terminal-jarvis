@@ -1,0 +1,75 @@
+namespace terminal_jarvis.cli
+
+pub fn guard_run(words: Vec<str>, options: Options, harnesses: Vec<terminal_jarvis.contracts.Harness>, home: str, term_w: u64) -> (i32, str) needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Process, std.sys.Stdio } fails { Failure } {
+    let explicit = guard_explicit_capability(words, harnesses)
+    let inv = try {
+        resolve_run(words, harnesses, home)?
+    } catch {
+        terminal_jarvis.contracts.Error { message } => fail guard_resolve_error(message),
+    }
+    guard_execute(inv, options, harnesses, home, explicit, term_w)?
+}
+
+pub fn guard_direct(name: str, extra: Vec<str>, options: Options, harnesses: Vec<terminal_jarvis.contracts.Harness>, home: str, term_w: u64) -> (i32, str) needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Process, std.sys.Stdio } fails { Failure } {
+    let inv = try {
+        resolve_direct(name, extra, harnesses)?
+    } catch {
+        terminal_jarvis.contracts.Error { message } => fail guard_resolve_error(message),
+    }
+    guard_execute(inv, options, harnesses, home, false, term_w)?
+}
+
+pub fn guard_capability(harnesses: Vec<terminal_jarvis.contracts.Harness>, name: str, capability: terminal_jarvis.contracts.Capability, options: Options, home: str, term_w: u64) -> (i32, str) needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Process, std.sys.Stdio } fails { Failure } {
+    let empty: Vec<str> = Vec.new()
+    let inv = Invocation { harness: name.clone(), capability, extra: empty }
+    guard_execute(inv, options, harnesses, home, true, term_w)?
+}
+
+pub fn guard_explicit_capability(words: Vec<str>, harnesses: Vec<terminal_jarvis.contracts.Harness>) -> bool {
+    if words.len() < 2u64 {
+        return false
+    }
+    let has = false
+    for h in harnesses {
+        if h.name == words[0u64] { has = true; break }
+    }
+    has && terminal_jarvis.contracts.Capability.parse(words[1u64]).is_some()
+}
+
+pub fn guard_resolve_error(message: str) -> Failure needs { std.sys.Env } {
+    if message.contains("active harness") {
+        return fail_state(
+            "active_harness_invalid",
+            message,
+            "run `terminal-jarvis use <harness>` or pass a harness",
+        )
+    }
+    fail_unavailable("harness_unknown", message, "run `terminal-jarvis list`")
+}
+
+priv fn guard_execute(inv: Invocation, options: Options, harnesses: Vec<terminal_jarvis.contracts.Harness>, home: str, explicit: bool, term_w: u64) -> (i32, str) needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Process, std.sys.Stdio } fails { Failure } {
+    let harness = find_harness(harnesses, inv.harness)?
+    let plan = match harness.plan(inv.capability) {
+        .Some(p) => p,
+        .None => fail fail_state("catalog_incomplete", "${harness.name} lacks ${inv.capability.as_str()}", "repair the harness catalog"),
+    }
+    let terminal = std.sys.Stdio.is_tty(0i32)
+    guard_policy_check(harness, plan, options, terminal)?
+    guard_intent_check(harness, plan, inv.extra, options, explicit, terminal, term_w)?
+    if !options.dry_run {
+        let target = "${plan.capability.as_str()}:${harness.name}"
+        let memo = terminal_jarvis.gates.GateMemo.new()
+        let verdict = try {
+            terminal_jarvis.gates.preflight(home, options.narrate, mut memo)?
+        } catch {
+            terminal_jarvis.contracts.Error { message } => fail fail_safety("gate_blocked", message, "run `terminal-jarvis gate status`"),
+        }
+        gate_skip_route(options, verdict, target)?
+    }
+    if options.dry_run {
+        let preview = output_plan_with_extra(style_plain(), harness, inv.capability, inv.extra, terminal_jarvis.catalog.today_utc(), term_w)
+        return (0i32, preview)
+    }
+    package_advisory_check(harness, plan, options, home)?
+    invoke_capability(harness, inv.capability, inv.extra, options.narrate)?
+}

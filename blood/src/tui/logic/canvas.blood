@@ -1,0 +1,159 @@
+namespace terminal_jarvis.tui
+
+pub fn visible_width(value: str) -> u64 {
+    terminal_jarvis.cli.display_width(value)
+}
+
+pub fn sanitize_keep_color(value: str) -> str {
+    let out = ""
+    let i: u64 = 0u64
+    let n = value.len()
+    loop {
+        if i >= n { break }
+        let b = value.byte(i)
+        if b == 0x1Bu8 && i + 1u64 < n && value.byte(i + 1u64) == 0x5Bu8 {
+            let start = i
+            i = i + 2u64
+            let is_sgr = false
+            loop {
+                if i >= n { break }
+                let sb = value.byte(i)
+                i = i + 1u64
+                if sb >= 0x40u8 && sb <= 0x7Eu8 {
+                    is_sgr = sb == 0x6Du8
+                    break
+                }
+            }
+            if is_sgr {
+                out.push(value[start..i])
+            }
+            continue
+        }
+        let d = std.text.decode_char(value, i)
+        if d.len == 0u64 { break }
+        if d.c >= 0x20u32 && d.c != 0x7Fu32 {
+            out.push(value[i..(i + d.len)])
+        }
+        i = i + d.len
+    }
+    out
+}
+
+pub fn clip_line(value: str, max_w: u64) -> str {
+    if max_w == 0u64 {
+        return ""
+    }
+    if visible_width(value) <= max_w {
+        return value.clone()
+    }
+    let out = ""
+    let used: u64 = 0u64
+    let i: u64 = 0u64
+    let n = value.len()
+    let saw_esc = false
+    loop {
+        if i >= n { break }
+        let b = value.byte(i)
+        if b == 0x1Bu8 && i + 1u64 < n && value.byte(i + 1u64) == 0x5Bu8 {
+            let start = i
+            i = i + 2u64
+            loop {
+                if i >= n { break }
+                let sb = value.byte(i)
+                i = i + 1u64
+                if sb >= 0x40u8 && sb <= 0x7Eu8 { break }
+            }
+            out.push(value[start..i])
+            saw_esc = true
+            continue
+        }
+        let d = std.text.decode_char(value, i)
+        if d.len == 0u64 { break }
+        let cw = terminal_jarvis.cli.char_cells(d.c)
+        if used + cw > max_w { break }
+        out.push(value[i..(i + d.len)])
+        used = used + cw
+        i = i + d.len
+    }
+    if saw_esc {
+        out.push("\x1b[0m")
+    }
+    out
+}
+
+pub fn spaces(count: u64) -> str {
+    terminal_jarvis.cli.repeat_char(" ", count)
+}
+
+pub fn pad_cells(value: str, width: u64) -> str {
+    let clipped = clip_line(value, width)
+    let vw = visible_width(clipped)
+    if vw < width {
+        "${clipped}${spaces(width - vw)}"
+    } else {
+        clipped
+    }
+}
+
+pub fn center_line(value: str, width: u64) -> str {
+    let vw = visible_width(value)
+    if vw >= width {
+        return clip_line(value, width)
+    }
+    let left = (width - vw) / 2u64
+    "${spaces(left)}${value}"
+}
+
+pub fn centered_section(palette: Palette, title: str, role: Role, width: u64) -> str {
+    let label = paint(palette, role, title)
+    let lw = visible_width(title)
+    if width <= lw + 4u64 {
+        return center_line(label, width)
+    }
+    let side = (width - lw - 2u64) / 2u64
+    let bar = paint(palette, .Rule, terminal_jarvis.cli.repeat_char("─", side))
+    center_line("${bar} ${label} ${bar}", width)
+}
+
+pub fn meter(palette: Palette, ready: u64, total: u64, width: u64) -> str {
+    if width == 0u64 {
+        return ""
+    }
+    let filled = if total == 0u64 { 0u64 } else { (ready * width) / total }
+    let clamped = if filled > width { width } else { filled }
+    let empty = width - clamped
+    let f = paint(palette, .Ok, terminal_jarvis.cli.repeat_char("█", clamped))
+    let e = paint(palette, .Rule, terminal_jarvis.cli.repeat_char("░", empty))
+    "${f}${e}"
+}
+
+pub fn max_offset(total_lines: u64, body_rows: u64) -> u64 {
+    if total_lines > body_rows { total_lines - body_rows } else { 0u64 }
+}
+
+pub fn clamp_offset(offset: u64, total_lines: u64, body_rows: u64) -> u64 {
+    let m = max_offset(total_lines, body_rows)
+    if offset > m { m } else { offset }
+}
+
+pub fn scroll_window(body: Vec<str>, offset: u64, body_rows: u64) -> Vec<str> {
+    let start = clamp_offset(offset, body.len(), body_rows)
+    let end_i = std.num.min(start + body_rows, body.len())
+    let out: Vec<str> = Vec.new()
+    let i = start
+    loop {
+        if i >= end_i { break }
+        out.push(body[i].clone())
+        i = i + 1u64
+    }
+    out
+}
+
+pub fn scroll_badge(offset: u64, total: u64, body_rows: u64) -> str {
+    if total <= body_rows {
+        return ""
+    }
+    let top = clamp_offset(offset, total, body_rows)
+    let bot = std.num.min(top + body_rows, total)
+    "${top + 1u64}-${bot}/${total}"
+}

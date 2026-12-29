@@ -1,0 +1,123 @@
+namespace terminal_jarvis.diagnostics
+
+pub struct Redactor {
+    pub home: Option<str>
+    pub temp: Option<str>
+}
+
+pub fn Redactor.new(home: Option<str>, temp: Option<str>) -> Redactor {
+    Redactor { home: home.clone(), temp: temp.clone() }
+}
+
+pub fn Redactor.full(r: Redactor, path: str) -> str {
+    if prefixed(path, r.home, "~") is .Some(v) {
+        return v
+    }
+    if prefixed(path, r.temp, "$$TMP") is .Some(v) {
+        return v
+    }
+    clean(path)
+}
+
+pub fn Redactor.minimal(r: Redactor, path: str) -> str {
+    let _ = r
+    let name = file_name_of(path)
+    if name.is_empty() { "<path>" } else { clean(name) }
+}
+
+pub fn file_name_of(path: str) -> str {
+    let norm = path.replace("\\", "/")
+    let trimmed = norm
+    loop {
+        if trimmed.len() <= 1u64 || !trimmed.ends_with("/") {
+            break
+        }
+        trimmed = trimmed[0u64..(trimmed.len() - 1u64)].clone()
+    }
+    if trimmed == "/" {
+        return ""
+    }
+    let parts = trimmed.split("/")
+    if parts.is_empty() { "" } else { parts[parts.len() - 1u64].clone() }
+}
+
+pub fn segment(value: str) -> str {
+    if value.is_empty() {
+        return "invalid"
+    }
+    let i: u64 = 0u64
+    let n = value.len()
+    loop {
+        if i >= n { break }
+        let b = value.byte(i)
+        let ok = (b >= 97u8 && b <= 122u8)
+            || (b >= 65u8 && b <= 90u8)
+            || (b >= 48u8 && b <= 57u8)
+            || b == 45u8
+            || b == 95u8
+        if !ok {
+            return "invalid"
+        }
+        i = i + 1u64
+    }
+    value.clone()
+}
+
+pub fn clean(value: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(value.len())
+    for c in value.chars() {
+        if c < 32u32 || c == 127u32 || (c >= 128u32 && c <= 159u32) {
+            out.push_byte(63u8)
+        } else if c < 128u32 {
+            out.push_byte(c.to_u8())
+        } else {
+            out.push_str(encode_utf8(c))
+        }
+    }
+    try { out.to_str()? } catch { std.Malformed { .. } => value.clone() }
+}
+
+priv fn encode_utf8(c: u32) -> str {
+    let b = std.bytes.Bytes.new()
+    if c <= 0x7FFu32 {
+        b.push_byte((0xC0u32 | (c >> 6u32)).to_u8())
+        b.push_byte((0x80u32 | (c & 0x3Fu32)).to_u8())
+    } else if c <= 0xFFFFu32 {
+        b.push_byte((0xE0u32 | (c >> 12u32)).to_u8())
+        b.push_byte((0x80u32 | ((c >> 6u32) & 0x3Fu32)).to_u8())
+        b.push_byte((0x80u32 | (c & 0x3Fu32)).to_u8())
+    } else {
+        b.push_byte((0xF0u32 | (c >> 18u32)).to_u8())
+        b.push_byte((0x80u32 | ((c >> 12u32) & 0x3Fu32)).to_u8())
+        b.push_byte((0x80u32 | ((c >> 6u32) & 0x3Fu32)).to_u8())
+        b.push_byte((0x80u32 | (c & 0x3Fu32)).to_u8())
+    }
+    try { b.to_str()? } catch { std.Malformed { .. } => "?" }
+}
+
+pub fn prefixed(path: str, prefix: Option<str>, label: str) -> Option<str> {
+    let p = match prefix {
+        .Some(v) if !v.is_empty() => v,
+        _ => return .None,
+    }
+    let norm_path = path.replace("\\", "/")
+    let norm_p = p.replace("\\", "/")
+    loop {
+        if norm_p.len() <= 1u64 || !norm_p.ends_with("/") { break }
+        norm_p = norm_p[0u64..(norm_p.len() - 1u64)].clone()
+    }
+    if norm_path == norm_p {
+        return .Some(label.clone())
+    }
+    let with_slash = if norm_p == "/" { "/" } else { "${norm_p}/" }
+    if norm_path.starts_with(with_slash) {
+        let rest = norm_path[with_slash.len()..norm_path.len()].clone()
+        let cleaned = clean(rest)
+        loop {
+            if !cleaned.starts_with("/") && !cleaned.starts_with("\\") { break }
+            cleaned = cleaned[1u64..cleaned.len()].clone()
+        }
+        return .Some("${label}/${cleaned}")
+    }
+    .None
+}

@@ -1,0 +1,46 @@
+namespace terminal_jarvis.contracts
+
+@derive(Copy, Eq, Ord, Hash, Show)
+pub enum Effect {
+    ReadOnly,
+    StateChanging,
+    Dangerous,
+}
+
+pub fn Effect.as_str(e: Effect) -> str {
+    match e {
+        .ReadOnly => "read-only",
+        .StateChanging => "state-changing",
+        .Dangerous => "dangerous",
+    }
+}
+
+pub fn Effect.parse(value: str) -> Effect fails { Error } {
+    match value {
+        "read-only" => .ReadOnly,
+        "state-changing" => .StateChanging,
+        "dangerous" => .Dangerous,
+        other => fail err("unknown effect '${other}'"),
+    }
+}
+
+@derive(Copy, Eq, Ord, Hash, Show)
+pub enum Interaction {
+    Noninteractive,
+    Interactive,
+}
+
+pub fn Interaction.as_str(i: Interaction) -> str {
+    match i {
+        .Noninteractive => "noninteractive",
+        .Interactive => "interactive",
+    }
+}
+
+pub fn Interaction.parse(value: str) -> Interaction fails { Error } {
+    match value {
+        "noninteractive" => .Noninteractive,
+        "interactive" => .Interactive,
+        other => fail err("unknown interaction '${other}'"),
+    }
+}

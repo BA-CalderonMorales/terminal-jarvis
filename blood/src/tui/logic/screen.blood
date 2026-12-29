@@ -1,0 +1,154 @@
+namespace terminal_jarvis.tui
+
+pub fn paint_frame(size: Size, draft: Draft, palette: Palette) -> str {
+    let inner = size.inner_cols()
+    let side = size.side_margin()
+    let body_rows = size.body_rows()
+    let rows: Vec<str> = Vec.new()
+    rows.push(frame_margin(frame_header(draft, inner, palette), side, size.cols))
+    rows.push(frame_margin(frame_top_rule(draft, inner, body_rows, palette), side, size.cols))
+    let window = scroll_window(draft.body, draft.offset, body_rows)
+    let block = frame_body_block(window, inner, draft.align == .Center, palette)
+    let pad_top: u64 = match draft.align {
+        .Bottom => if body_rows > block.len() { body_rows - block.len() } else { 0u64 },
+        .Center => if body_rows > block.len() { (body_rows - block.len()) / 2u64 } else { 0u64 },
+        .Top => if block.len() + 2u64 <= body_rows { 1u64 } else { 0u64 },
+    }
+    let blank = spaces(size.cols)
+    let p_i: u64 = 0u64
+    loop {
+        if p_i >= pad_top { break }
+        rows.push(blank.clone())
+        p_i = p_i + 1u64
+    }
+    for row in block {
+        rows.push(frame_margin(row, side, size.cols))
+    }
+    let target = if size.rows > 3u64 { size.rows - 3u64 } else { 0u64 }
+    loop {
+        if rows.len() >= target { break }
+        rows.push(blank.clone())
+    }
+    rows.push(frame_margin(frame_composer_rule(draft, inner, palette), side, size.cols))
+    rows.push(frame_margin(pad_cells(draft.prompt, inner), side, size.cols))
+    rows.push(frame_margin(frame_footer(draft, inner, palette), side, size.cols))
+    let out_rows: Vec<str> = Vec.new()
+    let r_i: u64 = 0u64
+    loop {
+        if r_i >= rows.len() || r_i >= size.rows { break }
+        out_rows.push(rows[r_i].clone())
+        r_i = r_i + 1u64
+    }
+    "\x1b[H${std.text.join(out_rows, "\r\n")}"
+}
+
+pub fn paint_parked(painted: str, size: Size, prompt_cells: u64, last_painted: Option<Size>) -> (str, Option<Size>) {
+    let row = if size.rows > 1u64 { size.rows - 1u64 } else { 1u64 }
+    let raw_col = prompt_cells + size.side_margin()
+    let col = if raw_col < 1u64 { 1u64 } else if raw_col > size.cols { size.cols } else { raw_col }
+    let with_cur = "${painted}\x1b[${row};${col}H"
+    let settled = if last_painted == .Some(size) {
+        with_cur
+    } else {
+        "\x1b[2J${with_cur}"
+    }
+    (settled, .Some(size))
+}
+
+priv fn frame_margin(line: str, side: u64, cols: u64) -> str {
+    pad_cells("${spaces(side)}${line}", cols)
+}
+
+priv fn frame_header(draft: Draft, inner: u64, palette: Palette) -> str {
+    let left_raw = sanitize_keep_color(draft.header)
+    let cwd = if draft.cwd.is_empty() { "" } else { paint(palette, .Dim, sanitize_keep_color(draft.cwd)) }
+    let left = if cwd.is_empty() { left_raw.clone() } else { "${left_raw}  ${cwd}" }
+    let right = sanitize_keep_color(draft.tagline)
+    let lw = visible_width(left)
+    let rw = visible_width(right)
+    if !right.is_empty() && lw + rw + 2u64 <= inner {
+        return "${left}${spaces(inner - lw - rw)}${right}"
+    }
+    if !right.is_empty() && visible_width(left_raw) + rw + 2u64 <= inner {
+        return "${left_raw}${spaces(inner - visible_width(left_raw) - rw)}${right}"
+    }
+    pad_cells(clip_line(left_raw, inner), inner)
+}
+
+priv fn frame_top_rule(draft: Draft, inner: u64, body_rows: u64, palette: Palette) -> str {
+    let badge = scroll_badge(draft.offset, draft.body.len(), body_rows)
+    let clean = sanitize_keep_color(draft.section)
+    let left: Option<str> = if clean.is_empty() { .None } else { .Some(paint(palette, .Label, clean)) }
+    let right: Option<str> = if badge.is_empty() { .None } else { .Some(paint(palette, .Accent, badge)) }
+    titled_rule(left, right, .Rule, inner, palette)
+}
+
+priv fn frame_composer_rule(draft: Draft, inner: u64, palette: Palette) -> str {
+    let l = sanitize_keep_color(draft.composer_left)
+    let r = sanitize_keep_color(draft.composer_right)
+    let left: Option<str> = if l.is_empty() { .None } else { .Some(l) }
+    let right: Option<str> = if r.is_empty() { .None } else { .Some(r) }
+    titled_rule(left, right, draft.composer_role, inner, palette)
+}
+
+priv fn rule_seg(palette: Palette, role: Role, n: u64) -> str {
+    paint(palette, role, terminal_jarvis.cli.repeat_char("─", n))
+}
+
+pub fn titled_rule(left: Option<str>, right: Option<str>, role: Role, inner: u64, palette: Palette) -> str {
+    let l = left ?? ""
+    let r = right ?? ""
+    let lw = visible_width(l)
+    let rw = visible_width(r)
+    if lw == 0u64 && rw == 0u64 {
+        return rule_seg(palette, role, inner)
+    }
+    if lw > 0u64 && rw > 0u64 && lw + rw + 8u64 <= inner {
+        return "${rule_seg(palette, role, 1u64)} ${l} ${rule_seg(palette, role, inner - lw - rw - 6u64)} ${r} ${rule_seg(palette, role, 1u64)}"
+    }
+    if lw > 0u64 && lw + 4u64 <= inner {
+        return "${rule_seg(palette, role, 1u64)} ${l} ${rule_seg(palette, role, inner - lw - 3u64)}"
+    }
+    if rw > 0u64 && rw + 4u64 <= inner {
+        return "${rule_seg(palette, role, inner - rw - 3u64)} ${r} ${rule_seg(palette, role, 1u64)}"
+    }
+    pad_cells(clip_line(if lw > 0u64 { l } else { r }, inner), inner)
+}
+
+priv fn frame_footer(draft: Draft, inner: u64, palette: Palette) -> str {
+    let left = paint(palette, .Dim, sanitize_keep_color(draft.hint))
+    let right = sanitize_keep_color(draft.footer_right)
+    let lw = visible_width(left)
+    let rw = visible_width(right)
+    if !right.is_empty() && lw + rw + 2u64 <= inner {
+        "${left}${spaces(inner - lw - rw)}${right}"
+    } else {
+        pad_cells(left, inner)
+    }
+}
+
+priv fn frame_body_block(window: Vec<str>, inner: u64, center_x: bool, palette: Palette) -> Vec<str> {
+    let text: Vec<str> = Vec.new()
+    let widest: u64 = 0u64
+    for l in window {
+        let c = clip_line(sanitize_keep_color(l), inner)
+        let w = visible_width(c)
+        if w > widest { widest = w }
+        text.push(c)
+    }
+    let indent = if center_x && inner > widest {
+        spaces((inner - widest) / 2u64)
+    } else {
+        ""
+    }
+    let out: Vec<str> = Vec.new()
+    for ln in text {
+        let padded = pad_cells("${indent}${ln}", inner)
+        if ln.contains("\x1b") {
+            out.push(padded)
+        } else {
+            out.push(paint(palette, .Dim, padded))
+        }
+    }
+    out
+}

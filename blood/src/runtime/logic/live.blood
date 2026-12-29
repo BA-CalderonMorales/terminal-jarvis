@@ -1,0 +1,242 @@
+namespace terminal_jarvis.runtime
+
+pub const PUMP_CHUNK: u64 = 16_384u64
+
+@derive(Eq, Show)
+pub enum LiveLine {
+    Out { text: str },
+    Err { text: str },
+}
+
+@derive(Eq, Show)
+pub enum LiveEvent {
+    Line { line: LiveLine },
+    Idle,
+    Done,
+}
+
+pub struct Running {
+    priv child: std.sys.IoChild
+    pub pid: u32
+    priv out_buf: std.bytes.Bytes
+    priv err_buf: std.bytes.Bytes
+    priv pending: Vec<LiveLine>
+    priv out_eof: bool
+    priv err_eof: bool
+    priv exited: Option<std.sys.Exit>
+}
+
+pub fn spawn(plan: terminal_jarvis.contracts.CapabilityPlan, extra: Vec<str>) -> Running needs { std.sys.Process, std.sys.Env, std.sys.Fs } fails { terminal_jarvis.contracts.Error } {
+    let args: Vec<str> = Vec.new()
+    for a in plan.command.args {
+        args.push(a.clone())
+    }
+    for a in extra {
+        args.push(a.clone())
+    }
+    spawn_program(plan.command.command, args)?
+}
+
+pub fn spawn_program(program: str, args: Vec<str>) -> Running needs { std.sys.Process, std.sys.Env, std.sys.Fs } fails { terminal_jarvis.contracts.Error } {
+    let prog = terminal_jarvis.security.resolved(program)
+    let cmd = std.sys.command(prog)
+    for a in args {
+        std.sys.arg(mut cmd, a)
+    }
+    let opts = std.sys.SpawnOptions {
+        stdin: .Null,
+        stdout: .Capture,
+        stderr: .Capture,
+        own_group: true,
+        reset_sigpipe: true,
+        detached: true,
+    }
+    let child = try {
+        std.sys.spawn_io(cmd, opts)?
+    } catch {
+        std.sys.IoError { .. } => fail terminal_jarvis.contracts.err("failed to spawn '${program}'"),
+    }
+    let pid = child.pid()
+    Running {
+        child,
+        pid,
+        out_buf: std.bytes.Bytes.new(),
+        err_buf: std.bytes.Bytes.new(),
+        pending: Vec.new(),
+        out_eof: false,
+        err_eof: false,
+        exited: .None,
+    }
+}
+
+priv fn drain_lines(mut buf: std.bytes.Bytes, is_err: bool, eof: bool, mut pending: Vec<LiveLine>) {
+    let data = buf.view_of()
+    let n = data.len()
+    let start: u64 = 0u64
+    let i: u64 = 0u64
+    loop {
+        if i >= n {
+            break
+        }
+        if data[i] == 10u8 {
+            let end = if i > start && data[i - 1u64] == 13u8 { i - 1u64 } else { i }
+            let text = std.sys.decode_utf8_lossy(copy_slice(data, start, end))
+            if is_err {
+                pending.push(.Err { text })
+            } else {
+                pending.push(.Out { text })
+            }
+            start = i + 1u64
+        }
+        i = i + 1u64
+    }
+    if start > 0u64 {
+        let rest = std.bytes.Bytes.new()
+        rest.push_bytes(data[start..n])
+        buf = move rest
+    }
+    if eof && !buf.is_empty() {
+        let rest_view = buf.view_of()
+        let end = if rest_view[rest_view.len() - 1u64] == 13u8 { rest_view.len() - 1u64 } else { rest_view.len() }
+        let text = std.sys.decode_utf8_lossy(copy_slice(rest_view, 0u64, end))
+        if is_err {
+            pending.push(.Err { text })
+        } else {
+            pending.push(.Out { text })
+        }
+        buf = std.bytes.Bytes.new()
+    } else if buf.len() >= PUMP_CHUNK {
+        let text = std.sys.decode_utf8_lossy(copy_slice(buf.view_of(), 0u64, buf.len()))
+        if is_err {
+            pending.push(.Err { text })
+        } else {
+            pending.push(.Out { text })
+        }
+        buf = std.bytes.Bytes.new()
+    }
+}
+
+priv fn copy_slice(src: [u8], from: u64, to: u64) -> Vec<u8> {
+    let out: Vec<u8> = Vec.with_capacity(to - from)
+    let i = from
+    loop {
+        if i >= to {
+            break
+        }
+        out.push(src[i])
+        i = i + 1u64
+    }
+    out
+}
+
+priv fn pop_front(mut q: Vec<LiveLine>) -> Option<LiveLine> {
+    if q.is_empty() {
+        return .None
+    }
+    let first = q[0u64].clone()
+    let rest: Vec<LiveLine> = Vec.with_capacity(q.len() - 1u64)
+    let i: u64 = 1u64
+    loop {
+        if i >= q.len() {
+            break
+        }
+        rest.push(q[i].clone())
+        i = i + 1u64
+    }
+    q = move rest
+    .Some(first)
+}
+
+pub fn kill_group(pid: u32) needs { std.sys.Process } {
+    if pid > 0u32 && std.os.linux() || std.os.macos() {
+        // Send SIGKILL to process group via negative pid cast handled safely.
+        let _ = try { std.sys.Process.kill(pid.to_u64(), 9i32)? } catch { std.os.Errno { .. } => () }
+    }
+}
+
+pub fn Running.next(mut r: Running, timeout_ms: u64) -> LiveEvent needs { std.sys.Process } {
+    if pop_front(mut r.pending) is .Some(line) {
+        return .Line { line }
+    }
+    if r.exited.is_none() {
+        let st = try { r.child.try_wait()? } catch { std.sys.IoError { .. } => .None }
+        if st is .Some(exit) {
+            r.exited = .Some(exit)
+            kill_group(r.pid)
+        }
+    }
+    let slice_ns = (timeout_ms / 2u64) * 1_000_000u64
+    let wait_ns = if slice_ns == 0u64 { 1_000_000u64 } else { slice_ns }
+    if !r.out_eof {
+        let chunk = std.bytes.Bytes.new()
+        let got = try {
+            r.child.read_stdout_within(mut chunk, wait_ns)?
+        } catch {
+            std.sys.IoError { kind, .. } => {
+                if kind != .TimedOut && kind != .WouldBlock {
+                    r.out_eof = true
+                }
+                std.u64.MAX
+            }
+        }
+        if got == 0u64 {
+            r.out_eof = true
+        } else if got != std.u64.MAX {
+            r.out_buf.push_bytes(chunk.view_of())
+        }
+        drain_lines(mut r.out_buf, false, r.out_eof, mut r.pending)
+    }
+    if !r.err_eof {
+        let chunk = std.bytes.Bytes.new()
+        let got = try {
+            r.child.read_stderr_within(mut chunk, wait_ns)?
+        } catch {
+            std.sys.IoError { kind, .. } => {
+                if kind != .TimedOut && kind != .WouldBlock {
+                    r.err_eof = true
+                }
+                std.u64.MAX
+            }
+        }
+        if got == 0u64 {
+            r.err_eof = true
+        } else if got != std.u64.MAX {
+            r.err_buf.push_bytes(chunk.view_of())
+        }
+        drain_lines(mut r.err_buf, true, r.err_eof, mut r.pending)
+    }
+    if pop_front(mut r.pending) is .Some(line) {
+        return .Line { line }
+    }
+    if r.exited.is_none() {
+        let st = try { r.child.try_wait()? } catch { std.sys.IoError { .. } => .None }
+        if st is .Some(exit) {
+            r.exited = .Some(exit)
+            kill_group(r.pid)
+        }
+    }
+    if r.out_eof && r.err_eof && r.exited.is_some() {
+        .Done
+    } else {
+        .Idle
+    }
+}
+
+pub fn Running.kill_now(mut r: Running) needs { std.sys.Process } {
+    kill_group(r.pid)
+}
+
+pub fn Running.finish(move r: Running) -> i32 needs { std.sys.Process } {
+    let saved = r.exited
+    let exit = try {
+        r.child.wait()?
+    } catch {
+        std.sys.IoError { .. } => saved ?? .Unknown,
+    }
+    exit_code(saved ?? exit)
+}
+
+pub fn Running.abort(move r: Running) needs { std.sys.Process } {
+    kill_group(r.pid)
+    r.child.abort()
+}

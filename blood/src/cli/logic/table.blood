@@ -1,0 +1,189 @@
+namespace terminal_jarvis.cli
+
+priv const MIN_COLUMN: u64 = 10u64
+priv const MAX_FLOOR: u64 = 24u64
+
+pub fn table_render(style: Style, title: str, headers: Vec<str>, rows: Vec<Vec<str>>, term_w: u64) -> str {
+    let widths = table_widths(headers, rows, term_w)
+    let out = "${style.heading(title)}\n"
+    let bdr = table_border(widths)
+    out.push(bdr)
+    for line in table_row_lines(headers, widths) {
+        out.push(style.label(format_row(line, widths)))
+        out.push("\n")
+    }
+    out.push(bdr)
+    for vals in rows {
+        for line in table_row_lines(vals, widths) {
+            out.push(format_row(line, widths))
+            out.push("\n")
+        }
+    }
+    out.push(bdr)
+    out
+}
+
+pub fn table_fields(style: Style, title: str, pairs: Vec<(str, str)>, term_w: u64) -> str {
+    if style.plain {
+        let out = ""
+        for p in pairs {
+            out.push("${terminal_jarvis.context.ascii_lower(p.0)}: ${p.1}\n")
+        }
+        return out
+    }
+    let rows: Vec<Vec<str>> = Vec.new()
+    for p in pairs {
+        rows.push([p.0.clone(), p.1.clone()])
+    }
+    table_render(style, title, ["FIELD", "VALUE"], rows, term_w)
+}
+
+priv fn table_border(widths: Vec<u64>) -> str {
+    let parts: Vec<str> = Vec.new()
+    for w in widths {
+        parts.push(repeat_char("-", w + 2u64))
+    }
+    "+${std.text.join(parts, "+")}+\n"
+}
+
+priv fn format_row(values: Vec<str>, widths: Vec<u64>) -> str {
+    let cells: Vec<str> = Vec.new()
+    let i: u64 = 0u64
+    loop {
+        if i >= widths.len() { break }
+        let v = if i < values.len() { values[i].clone() } else { "" }
+        cells.push(" ${pad_right(v, widths[i])} ")
+        i = i + 1u64
+    }
+    "|${std.text.join(cells, "|")}|"
+}
+
+priv fn table_row_lines(values: Vec<str>, widths: Vec<u64>) -> Vec<Vec<str>> {
+    let cells: Vec<Vec<str>> = Vec.new()
+    let height: u64 = 1u64
+    let i: u64 = 0u64
+    loop {
+        if i >= widths.len() { break }
+        let v = if i < values.len() { values[i].clone() } else { "" }
+        let wrapped = wrap_text(v, widths[i])
+        if wrapped.len() > height {
+            height = wrapped.len()
+        }
+        cells.push(move wrapped)
+        i = i + 1u64
+    }
+    let out: Vec<Vec<str>> = Vec.new()
+    let line_i: u64 = 0u64
+    loop {
+        if line_i >= height { break }
+        let row: Vec<str> = Vec.new()
+        let col_i: u64 = 0u64
+        loop {
+            if col_i >= cells.len() { break }
+            let col = cells[col_i]
+            if line_i < col.len() {
+                row.push(col[line_i].clone())
+            } else {
+                row.push("")
+            }
+            col_i = col_i + 1u64
+        }
+        out.push(move row)
+        line_i = line_i + 1u64
+    }
+    out
+}
+
+priv fn table_widths(headers: Vec<str>, rows: Vec<Vec<str>>, term_w: u64) -> Vec<u64> {
+    let n = headers.len()
+    let widths: Vec<u64> = Vec.new()
+    for h in headers {
+        widths.push(display_width(h))
+    }
+    for row in rows {
+        let i: u64 = 0u64
+        loop {
+            if i >= n || i >= row.len() { break }
+            let cell_max: u64 = 0u64
+            for ln in row[i].lines() {
+                let lw = display_width(ln)
+                if lw > cell_max { cell_max = lw }
+            }
+            if cell_max > widths[i] {
+                widths[i] = cell_max
+            }
+            i = i + 1u64
+        }
+    }
+    let overhead = n * 3u64 + 1u64
+    let budget = if term_w > overhead { term_w - overhead } else { 0u64 }
+    let total: u64 = 0u64
+    for w in widths { total = total + w }
+    if total <= budget {
+        return widths
+    }
+    let floors: Vec<u64> = Vec.new()
+    for h in headers {
+        floors.push(longest_token(h))
+    }
+    for row in rows {
+        let i: u64 = 0u64
+        loop {
+            if i >= n || i >= row.len() { break }
+            let lt = longest_token(row[i])
+            if lt > floors[i] { floors[i] = lt }
+            i = i + 1u64
+        }
+    }
+    let floor_sum: u64 = 0u64
+    for f in floors { floor_sum = floor_sum + f }
+    if floor_sum > budget {
+        let reset: Vec<u64> = Vec.new()
+        for _h in headers { reset.push(MIN_COLUMN) }
+        floors = move reset
+    }
+    // Proportional shrink while honoring floors.
+    loop {
+        let cur: u64 = 0u64
+        let excess: u64 = 0u64
+        let i: u64 = 0u64
+        loop {
+            if i >= n { break }
+            cur = cur + widths[i]
+            if widths[i] > floors[i] {
+                excess = excess + (widths[i] - floors[i])
+            }
+            i = i + 1u64
+        }
+        if cur <= budget || excess == 0u64 {
+            break
+        }
+        let max_i: u64 = 0u64
+        let max_slack: u64 = 0u64
+        let j: u64 = 0u64
+        loop {
+            if j >= n { break }
+            let slack = if widths[j] > floors[j] { widths[j] - floors[j] } else { 0u64 }
+            if slack > max_slack {
+                max_slack = slack
+                max_i = j
+            }
+            j = j + 1u64
+        }
+        if max_slack == 0u64 { break }
+        widths[max_i] = widths[max_i] - 1u64
+    }
+    widths
+}
+
+priv fn longest_token(value: str) -> u64 {
+    let best: u64 = MIN_COLUMN
+    for tok in split_ws_cli(value) {
+        let w = display_width(tok)
+        let capped = if w <= MAX_FLOOR { w } else { MAX_FLOOR }
+        if capped > best {
+            best = capped
+        }
+    }
+    best
+}

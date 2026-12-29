@@ -1,0 +1,54 @@
+namespace terminal_jarvis.diagnostics
+
+pub fn collect_active(input: DiagnosticInput, config_active: Option<str>, ready: Set<str>, executables: Map<str, Code>) -> (Record, bool) {
+    let active_opt: Option<str> = match input.active_harness {
+        .Some(a) => .Some(a.clone()),
+        .None => config_active,
+    }
+    let active = match active_opt {
+        .Some(a) => a,
+        .None => return (Record.new("harness.active", .Missing, .Info, "none"), true),
+    }
+    let found_ret: Option<terminal_jarvis.contracts.SunsetState> = .None
+    let in_catalog = false
+    for h in input.harnesses {
+        if h.name == active {
+            in_catalog = true
+            found_ret = h.retirement
+            break
+        }
+    }
+    if !in_catalog {
+        return (
+            Record.new("harness.active", .Malformed, .Error, "unknown")
+                .with_action("select a harness present in the catalog"),
+            false,
+        )
+    }
+    let usable = ready.contains(active)
+    let exe_code = executables.get_view(active)
+    let missing = exe_code == .Some(.Missing)
+    let runs_or_absent = missing || (exe_code is .Some(.Ready) | .Some(.Conflicting))
+    let healthy = usable
+        || (found_ret == .Some(.Scheduled) && runs_or_absent)
+        || (found_ret.is_none() && missing)
+    let sev: Severity = if healthy {
+        .Info
+    } else if found_ret == .Some(.Done) {
+        .Warning
+    } else {
+        .Error
+    }
+    let code: Code = if usable { .Ready } else { .Missing }
+    let rec = Record.new("harness.active", code, sev, segment(active))
+    if usable {
+        return (rec, true)
+    }
+    let action = match found_ret {
+        .Some(.Done) => "this harness is retired; select a maintained one",
+        .Some(.Scheduled) if runs_or_absent => "it is retiring; `terminal-jarvis graveyard` names its successor",
+        .None if missing => "install it, then run again",
+        _ => "repair the selected harness",
+    }
+    (rec.with_action(action), healthy)
+}

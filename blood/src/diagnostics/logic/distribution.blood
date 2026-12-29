@@ -1,0 +1,38 @@
+namespace terminal_jarvis.diagnostics
+
+pub fn collect_distribution(input: DiagnosticInput) -> (Record, bool) {
+    let state = input.environment.state("TERMINAL_JARVIS_DISTRIBUTION")
+    if state == .Missing {
+        return (Record.new("tj.distribution", .Missing, .Info, "not declared"), true)
+    }
+    if state != .Present {
+        return (Record.new("tj.distribution", state.to_code(), .Warning, state.as_str()), true)
+    }
+    let value = input.environment.text("TERMINAL_JARVIS_DISTRIBUTION") ?? ""
+    let ch = terminal_jarvis.context.normalize_distribution(value)
+    let wrapper_present = input.environment.state("TERMINAL_JARVIS_WRAPPER") == .Present
+    let conflict = wrapper_present && match ch {
+        .Some(c) => c != "npm",
+        .None => false,
+    }
+    if conflict {
+        return (
+            Record.new("tj.distribution", .Conflicting, .Error, "conflicting")
+                .with_action("remove conflicting wrapper or distribution metadata"),
+            false,
+        )
+    }
+    match ch {
+        .Some(c) => (Record.new("tj.distribution", .Ready, .Info, c), true),
+        .None => (
+            Record.new("tj.distribution", .Unsupported, .Error, "unrecognized")
+                .with_action("install through a supported distribution route"),
+            false,
+        ),
+    }
+}
+
+pub fn collect_wrapper(input: DiagnosticInput) -> Record {
+    let state = input.environment.state("TERMINAL_JARVIS_WRAPPER")
+    Record.new("tj.wrapper", state.to_code(), .Info, state.as_str())
+}

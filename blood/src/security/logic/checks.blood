@@ -1,0 +1,31 @@
+namespace terminal_jarvis.security
+
+pub fn missing_env(harness: terminal_jarvis.contracts.Harness) -> Vec<str> needs { std.sys.Env } {
+    match harness.env_mode {
+        .None | .Optional => Vec.new(),
+        .Any => {
+            for name in harness.env {
+                if nonempty_env(name) {
+                    return Vec.new()
+                }
+            }
+            harness.env.clone()
+        }
+        .All => {
+            let missing: Vec<str> = Vec.new()
+            for name in harness.env {
+                if !nonempty_env(name) {
+                    missing.push(name.clone())
+                }
+            }
+            missing
+        }
+    }
+}
+
+priv fn nonempty_env(name: str) -> bool needs { std.sys.Env } {
+    match std.sys.Env.var(name) {
+        .Some(v) => !v.trim().is_empty(),
+        .None => false,
+    }
+}

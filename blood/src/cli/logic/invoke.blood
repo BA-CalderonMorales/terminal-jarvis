@@ -1,0 +1,37 @@
+namespace terminal_jarvis.cli
+
+pub fn invoke_capability(harness: terminal_jarvis.contracts.Harness, capability: terminal_jarvis.contracts.Capability, extra: Vec<str>, narrate: bool) -> (i32, str) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failure } {
+    let plan = match harness.plan(capability) {
+        .Some(p) => p,
+        .None => fail fail_unavailable("harness_unknown", "${harness.name} lacks ${capability.as_str()}", "run `terminal-jarvis list`"),
+    }
+    let is_life = capability == .Download || capability == .Update
+    if is_life {
+        let verb = if capability == .Download { "installing" } else { "updating" }
+        if narrate {
+            std.sys.Stdio.eprintln("${verb} ${harness.name}: ${plan.command.render()} ...")
+        } else {
+            std.sys.Stdio.eprintln("${verb} ${harness.name} ...")
+        }
+    }
+    let (code, captured) = try {
+        terminal_jarvis.runtime.run_command_text(plan, extra, false)?
+    } catch {
+        terminal_jarvis.contracts.Error { message } => {
+            let redacted = terminal_jarvis.diagnostics.redact_process_text(message)
+            std.sys.Stdio.eprintln(redacted)
+            return (127i32, "")
+        }
+    }
+    if code == 0i32 {
+        if is_life && !terminal_jarvis.security.command_on_path(harness.binary) {
+            return (0i32, "${captured}\n⚠ installed, but '${harness.binary}' is not on PATH yet -- restart your shell or fix PATH before running it")
+        }
+        return (0i32, captured)
+    }
+    let diag = terminal_jarvis.diagnostics.redact_process_text(
+        "harness '${harness.name}' capability '${capability.as_str()}' failed with exit ${code}\n  command: ${plan.command.render()}"
+    )
+    std.sys.Stdio.eprintln(diag)
+    (code, captured)
+}

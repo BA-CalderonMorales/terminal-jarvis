@@ -1,0 +1,112 @@
+namespace terminal_jarvis.tui
+
+test "tui_guard enforces tty and non-plain" {
+    tui_guard(false, true, true)?
+    let no_tty = try {
+        tui_guard(false, false, true)?
+        ""
+    } catch {
+        terminal_jarvis.contracts.Error { message } => message,
+    }
+    assert no_tty.contains("interactive terminal")
+
+    let plain_err = try {
+        tui_guard(true, true, true)?
+        ""
+    } catch {
+        terminal_jarvis.contracts.Error { message } => message,
+    }
+    assert plain_err.contains("--plain")
+}
+
+test "size geometry and themes cover all 6 palettes and 12 roles" {
+    let sz = Size { cols: 100u64, rows: 30u64 }
+    assert sz.usable()
+    assert sz.body_rows() == 25u64
+    assert sz.inner_cols() == 98u64
+    assert sz.side_margin() == 1u64
+    assert !(Size { cols: 10u64, rows: 5u64 }).usable()
+
+    let names = theme_names()
+    assert names.len() == 6u64
+    for n in names {
+        let pair = lookup_theme(n)
+        assert pair.is_some()
+        if pair is .Some((_, pal)) {
+            for r in all_roles() {
+                let painted = paint(pal, r, "x")
+                assert painted.contains("x")
+            }
+        }
+    }
+    let (next_n, _) = cycle_theme_name("default")
+    assert next_n != "default"
+}
+
+test "canvas width clipping meter and frame paint" {
+    let pal = default_palette()
+    assert visible_width("hello") == 5u64
+    assert visible_width("\x1b[1;36mhi\x1b[0m") == 2u64
+    assert visible_width(clip_line("abcdefghij", 4u64)) == 4u64
+    let m = meter(pal, 5u64, 10u64, 10u64)
+    assert visible_width(m) == 10u64
+    assert max_offset(30u64, 10u64) == 20u64
+    assert scroll_badge(0u64, 30u64, 10u64) == "1-10/30"
+
+    let draft = Draft {
+        header: "Terminal Jarvis",
+        cwd: "~/repo",
+        tagline: "theme:default",
+        section: "Home",
+        body: ["hello"],
+        composer_left: "INSERT",
+        composer_right: "25 harnesses",
+        composer_role: .Accent,
+        prompt: "tj › ",
+        offset: 0u64,
+        hint: "help",
+        footer_right: "active:none",
+        align: .Center,
+    }
+    let frame = paint_frame(Size { cols: 80u64, rows: 20u64 }, draft, pal)
+    assert frame.starts_with("\x1b[H")
+    assert frame.contains("Terminal Jarvis")
+    let (settled, lp) = paint_parked(frame, Size { cols: 80u64, rows: 20u64 }, 5u64, .None)
+    assert settled.starts_with("\x1b[2J")
+    assert lp == .Some(Size { cols: 80u64, rows: 20u64 })
+}
+
+test "editor key decoding switcher help home and resolve" {
+    let ed = editor_new()
+    editor_insert(mut ed, 0x61u32)
+    editor_insert(mut ed, 0x62u32)
+    assert ed.text == "ab"
+    editor_backspace(mut ed)
+    assert ed.text == "a"
+    editor_clear(mut ed)
+    assert ed.text == ""
+    assert decode_single_byte(0x03u8) == .Interrupt
+    assert decode_single_byte(0x04u8) == .Dead
+    assert decode_csi(0x41u8) == .Up
+    assert complete_suggestion("co", ["codex", "claude"]) == .Some("config")
+    assert complete_suggestion("cod", ["codex", "claude"]) == .Some("codex")
+
+    provide { std.sys.Host } {
+        let harnesses = terminal_jarvis.catalog.load_embedded()?
+        assert switcher_select("1", harnesses).is_some()
+        assert switcher_select("0", harnesses).is_none()
+        assert tui_resolve("/help", harnesses) is .Help
+        assert tui_resolve("/quit", harnesses) is .Exit
+        assert tui_resolve("home", harnesses) is .Home
+        assert tui_resolve("list codex", harnesses) is .List { .. }
+
+        let pal = default_palette()
+        let home_lines = home_render(harnesses, "/tmp/tj-blood-tui-test-home", 98u64, 30u64, pal)
+        let joined_home = std.text.join(home_lines, "\n")
+        assert joined_home.contains("Ready Fleet")
+        assert joined_home.contains("Quick Actions")
+
+        let help_lines = tui_help_lines(98u64, pal)
+        assert std.text.join(help_lines, "\n").contains("KEYS & COMMANDS")
+    }
+}

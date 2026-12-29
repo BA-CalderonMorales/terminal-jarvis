@@ -1,0 +1,64 @@
+namespace terminal_jarvis.gates
+
+pub fn preflight(home: str, narrate: bool, mut memo: GateMemo) -> Verdict needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Process, std.sys.Stdio } fails { terminal_jarvis.contracts.Error } {
+    let lines: Vec<str> = Vec.new()
+    preflight_with(home, narrate, false, mut memo, false, mut lines)?
+}
+
+pub fn preflight_with(home: str, narrate: bool, tui_active: bool, mut memo: GateMemo, emit_to_vec: bool, mut lines_out: Vec<str>) -> Verdict needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Process, std.sys.Stdio } fails { terminal_jarvis.contracts.Error } {
+    let sel = match selected(home)? {
+        .Some(s) => s,
+        .None => return .Passed,
+    }
+    let gates = load(terminal_jarvis.context.gates_root())?
+    let gate_opt: Option<Gate> = .None
+    for g in gates {
+        if g.name == sel.name {
+            gate_opt = .Some(g.clone())
+            break
+        }
+    }
+    let gate = match gate_opt {
+        .Some(g) => g,
+        .None => fail terminal_jarvis.contracts.err("enabled gate '${sel.name}' is not in the gate catalog"),
+    }
+    let workspace = try { std.sys.Fs.resolve(".")? } catch { std.sys.IoError { .. } => "" }
+    if !workspace.is_empty() && memo.hit(gate.name, workspace) {
+        return .Passed
+    }
+    if !terminal_jarvis.security.command_on_path(gate.binary) {
+        let warn = "optional gate '${gate.name}' is enabled but '${gate.binary}' is not on PATH; ${gate.install_hint} Run `terminal-jarvis gate disable` to stop the warning, or install the scanner to start scanning."
+        if emit_to_vec {
+            lines_out.push("WARN  ${warn}")
+        } else {
+            std.sys.Stdio.eprintln("warning: ${warn}")
+        }
+        return .Passed
+    }
+    if emit_to_vec {
+        if narrate {
+            lines_out.push("running security gate '${gate.name}' ...")
+        }
+    } else if narrate {
+        std.sys.Stdio.eprintln("running security gate '${gate.name}' ...")
+    } else {
+        let _ = try { std.sys.Stdio.write_err_bytes("security scan (${gate.name}) ...")? } catch { std.sys.IoError { .. } => () }
+    }
+    let scan = run_gate(gate, narrate && !emit_to_vec, tui_active)?
+    if scan.code == 0i32 {
+        if !workspace.is_empty() {
+            memo.set(gate.name, workspace)
+        }
+        report_outcome(gate.name, "passed", narrate, scan.heartbeat, emit_to_vec, mut lines_out)
+        return .Passed
+    }
+    memo.clear()
+    let verdict = verdict_for(gate.name, scan.code, scan.output)
+    let state = match verdict {
+        .Interrupted { .. } => "interrupted",
+        .Blocked { .. } => "blocked",
+        .Passed => "passed",
+    }
+    report_outcome(gate.name, state, narrate, scan.heartbeat, emit_to_vec, mut lines_out)
+    verdict
+}

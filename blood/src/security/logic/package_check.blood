@@ -1,0 +1,65 @@
+namespace terminal_jarvis.security
+
+pub fn package_check(package: str) -> Option<Verdict> needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Process } {
+    if !command_on_path("npm") || !command_on_path("trivy") {
+        return .None
+    }
+    let dir = match scoped_dir() {
+        .Some(d) => d,
+        .None => return .None,
+    }
+    defer {
+        let _ = try { std.sys.Fs.remove_tree(dir)? } catch { std.sys.IoError { .. } => () }
+    }
+    let npm_cmd = std.sys.command(resolved("npm"))
+    std.sys.arg(mut npm_cmd, "install")
+    std.sys.arg(mut npm_cmd, "--package-lock-only")
+    std.sys.arg(mut npm_cmd, "--ignore-scripts")
+    std.sys.arg(mut npm_cmd, "--no-audit")
+    std.sys.arg(mut npm_cmd, "--no-fund")
+    std.sys.arg(mut npm_cmd, "${package}@latest")
+    std.sys.in_dir(mut npm_cmd, dir)
+    npm_cmd.stdout = .Null
+    npm_cmd.stderr = .Null
+    let resolve_ok = try {
+        let _out = std.sys.Process.run(npm_cmd)?
+        true
+    } catch {
+        std.sys.IoError { .. } => return .None,
+        std.sys.Nonzero { .. } => false,
+    }
+    let lock_exists = try {
+        let st = std.sys.Fs.stat(std.path.join(dir, "package-lock.json"))?
+        st.kind == .File
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+    if !resolve_ok || !lock_exists {
+        return .None
+    }
+    let trivy_cmd = std.sys.command(resolved("trivy"))
+    std.sys.arg(mut trivy_cmd, "fs")
+    std.sys.arg(mut trivy_cmd, "--scanners")
+    std.sys.arg(mut trivy_cmd, "vuln")
+    std.sys.arg(mut trivy_cmd, "--severity")
+    std.sys.arg(mut trivy_cmd, "HIGH,CRITICAL")
+    std.sys.arg(mut trivy_cmd, "--exit-code")
+    std.sys.arg(mut trivy_cmd, "1")
+    std.sys.arg(mut trivy_cmd, ".")
+    std.sys.in_dir(mut trivy_cmd, dir)
+    let (clean, out_s, err_s) = try {
+        let out = std.sys.Process.run(trivy_cmd)?
+        (true, out.stdout, out.stderr)
+    } catch {
+        std.sys.IoError { .. } => return .None,
+        std.sys.Nonzero { output } => (false, output.stdout, output.stderr),
+    }
+    let parts: Vec<str> = Vec.new()
+    if !out_s.trim().is_empty() {
+        parts.push(out_s.trim())
+    }
+    if !err_s.trim().is_empty() {
+        parts.push(err_s.trim())
+    }
+    .Some(Verdict { clean, detail: std.text.join(parts, "\n") })
+}

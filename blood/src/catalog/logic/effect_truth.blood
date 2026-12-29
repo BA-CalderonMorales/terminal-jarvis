@@ -1,0 +1,30 @@
+namespace terminal_jarvis.catalog
+
+pub fn validate_effect_truth(prefix: str, plan: terminal_jarvis.contracts.CapabilityPlan, mut errors: Vec<str>) {
+    match plan.capability {
+        .Download | .Update => {
+            if plan.effect != .StateChanging || !plan.network || plan.interaction != .Noninteractive {
+                errors.push("${prefix} lifecycle must be networked noninteractive state-changing")
+            }
+        }
+        .Ui => {
+            if plan.effect != .StateChanging || !plan.network || plan.interaction != .Interactive {
+                errors.push("${prefix} ui must be networked interactive state-changing")
+            }
+        }
+        .Yolo => {
+            if plan.effect != .Dangerous || !plan.network {
+                errors.push("${prefix} yolo must be networked dangerous")
+            }
+        }
+        _ => {}
+    }
+    if plan.support == .Stub
+        && (plan.effect != .ReadOnly || plan.network || plan.interaction != .Noninteractive)
+    {
+        errors.push("${prefix} stub must be local read-only guidance")
+    }
+    if plan.support == .Manual && plan.interaction != .Interactive {
+        errors.push("${prefix} manual support must be interactive")
+    }
+}

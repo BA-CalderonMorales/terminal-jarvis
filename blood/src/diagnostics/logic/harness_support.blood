@@ -1,0 +1,121 @@
+namespace terminal_jarvis.diagnostics
+
+pub fn collect_harness_support(harness: HarnessInput, base: str) -> (Record, bool) {
+    if harness.support.is_empty() {
+        return (Record.new("${base}.support", .Unsupported, .Info, "support-unavailable"), false)
+    }
+    let parts: Vec<str> = Vec.new()
+    let ready = false
+    for row in harness.support {
+        parts.push("${segment(row.0)}:${segment(row.1)}")
+        if row.2 {
+            ready = true
+        }
+    }
+    let value = std.text.join(parts, ",")
+    if ready {
+        (Record.new("${base}.support", .Ready, .Info, value), true)
+    } else {
+        (Record.new("${base}.support", .Unsupported, .Info, value), false)
+    }
+}
+
+pub fn harness_version_record(base: str, harness: HarnessInput, resolution: Resolution, probes: bool) -> Record needs { std.sys.Process, std.sys.Env, std.sys.Fs, std.sys.Clock } {
+    let key = "${base}.version"
+    if resolution.code != .Ready || !probes {
+        return Record.new(key, .Unknown, .Info, "unknown:not-probed")
+    }
+    let pair = match harness.version {
+        .Some(v) => v,
+        .None => return Record.new(key, .Unknown, .Info, "unknown:not-probed"),
+    }
+    match probe_version(pair.0, pair.1) {
+        .Some(val) => Record.new(key, .Ready, .Info, val),
+        .None => Record.new(key, .Unknown, .Info, "unknown:probe-failed"),
+    }
+}
+
+pub fn collect_harness_env(harness: HarnessInput, input: DiagnosticInput, base: str) -> (Vec<Record>, bool) {
+    let names = harness.env.clone()
+    names.sort()
+    let records: Vec<Record> = Vec.new()
+    let states: Vec<ValueState> = Vec.new()
+    for name in names {
+        let state = input.environment.state(name)
+        states.push(state)
+        if state != .Missing {
+            let sev: Severity = if state == .Present { .Info } else { .Warning }
+            records.push(Record.new("${base}.env.${segment(name)}", state.to_code(), sev, state.as_str()))
+        }
+    }
+    let ready = env_ready(harness.env_mode, states)
+    let code: Code = if ready { .Ready } else { env_aggregate(states) }
+    let sev: Severity = if ready {
+        .Info
+    } else if harness.env_mode == .All {
+        .Warning
+    } else {
+        .Info
+    }
+    let summary = Record.new("${base}.environment", code, sev, if ready { "ready" } else { code.as_str() })
+    if !ready {
+        let which = if harness.env_mode == .All { "all" } else { "one" }
+        summary = summary.with_action("set ${which} of: ${std.text.join(harness.env, ", ")}")
+    }
+    records.push(move summary)
+    (records, ready)
+}
+
+priv fn env_ready(mode: terminal_jarvis.contracts.EnvMode, states: Vec<ValueState>) -> bool {
+    match mode {
+        .None => states.is_empty(),
+        .Optional => true,
+        .Any => !states.is_empty() && states.contains(.Present),
+        .All => {
+            if states.is_empty() {
+                return false
+            }
+            for s in states {
+                if s != .Present {
+                    return false
+                }
+            }
+            true
+        }
+    }
+}
+
+priv fn env_aggregate(states: Vec<ValueState>) -> Code {
+    if states.is_empty() || states.contains(.Malformed) {
+        .Malformed
+    } else if states.contains(.Empty) {
+        .Empty
+    } else {
+        .Missing
+    }
+}
+
+pub fn harness_readiness_record(base: str, harness: HarnessInput, ready: bool, support_ready: bool, missing: bool) -> Record {
+    let code: Code = if ready {
+        .Ready
+    } else if !support_ready || harness.retirement.is_some() {
+        .Unsupported
+    } else {
+        .Missing
+    }
+    let (sev, val): (Severity, str) = if ready {
+        (.Info, "ready")
+    } else {
+        match harness.retirement {
+            .Some(.Done) => (.Warning, "retired"),
+            .Some(.Scheduled) => (.Info, "retiring"),
+            .None => (.Info, "not-ready"),
+        }
+    }
+    let rec = Record.new("${base}.readiness", code, sev, val)
+    if missing && support_ready && harness.retirement.is_none() {
+        rec.with_action("terminal-jarvis install ${harness.name}")
+    } else {
+        rec
+    }
+}

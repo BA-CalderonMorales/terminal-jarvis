@@ -1,0 +1,93 @@
+namespace terminal_jarvis.contracts
+
+test "capability roundtrip and parse" {
+    let all = all_capabilities()
+    assert all.len() == 9u64
+    for c in all {
+        assert Capability.parse(c.as_str()) == .Some(c)
+    }
+    assert Capability.parse("unknown").is_none()
+}
+
+test "effect interaction env support evidence roundtrip" {
+    assert Effect.parse("read-only")? == .ReadOnly
+    assert Effect.parse("state-changing")? == .StateChanging
+    assert Effect.parse("dangerous")? == .Dangerous
+    assert (try { let _ = Effect.parse("bad")?; false } catch { Error { message } => message == "unknown effect 'bad'" })
+
+    assert Interaction.parse("noninteractive")? == .Noninteractive
+    assert Interaction.parse("interactive")? == .Interactive
+    assert (try { let _ = Interaction.parse("bad")?; false } catch { Error { message } => message == "unknown interaction 'bad'" })
+
+    assert EnvMode.parse("none")? == .None
+    assert EnvMode.parse("optional")? == .Optional
+    assert EnvMode.parse("any")? == .Any
+    assert EnvMode.parse("all")? == .All
+    assert (try { let _ = EnvMode.parse("bad")?; false } catch { Error { message } => message == "unknown env mode 'bad'" })
+
+    let supports = [
+        SupportState.Verified,
+        SupportState.Expected,
+        SupportState.Manual,
+        SupportState.Stub,
+        SupportState.Unsupported,
+        SupportState.Disabled,
+        SupportState.Unknown,
+    ]
+    for s in supports {
+        assert SupportState.parse(s.as_str())? == s
+    }
+
+    let evidences = [
+        EvidenceMode.Deterministic,
+        EvidenceMode.DisposableReal,
+        EvidenceMode.Manual,
+        EvidenceMode.Unsupported,
+    ]
+    for e in evidences {
+        assert EvidenceMode.parse(e.as_str())? == e
+    }
+}
+
+test "command plan shell quoting" {
+    let simple = CommandPlan.new("codex", ["exec", "--model=o3", "a/b_c.d@1:2+3"])
+    assert simple.render() == "codex exec --model=o3 a/b_c.d@1:2+3"
+
+    let quoted = CommandPlan.new("sh", ["-c", "echo 'hi there'"])
+    assert quoted.render() == "sh -c 'echo '\\''hi there'\\'''"
+}
+
+test "sunset wording and state" {
+    let s = Sunset { at: "2026-06-18", note: "retired by vendor", replaced_by: .Some("next") }
+    assert s.successor() == "next"
+    assert s.state("2026-06-17") == .Scheduled
+    assert s.verb("2026-06-17") == "retires"
+    assert s.adjective("2026-06-17") == "retiring"
+    assert s.state("2026-06-18") == .Done
+    assert s.verb("2026-06-18") == "retired"
+    assert s.adjective("2026-06-18") == "retired"
+    assert s.state("") == .Scheduled
+
+    let no_succ = Sunset { at: "2026-06-18", note: "gone", replaced_by: .None }
+    assert no_succ.successor() == "no named successor"
+}
+
+test "harness setup_hint variants" {
+    let base = Harness {
+        name: "x",
+        display: "X",
+        description: "desc",
+        binary: "x",
+        env_mode: .None,
+        env: [],
+        capabilities: [],
+        sunset: .None,
+    }
+    assert base.setup_hint() == "no API key required"
+    let opt = Harness { env_mode: .Optional, env: ["A", "B"], ..base.clone() }
+    assert opt.setup_hint() == "optional: A, B"
+    let any = Harness { env_mode: .Any, env: ["A", "B"], ..base.clone() }
+    assert any.setup_hint() == "set one of: A, B"
+    let all = Harness { env_mode: .All, env: ["A", "B"], ..base.clone() }
+    assert all.setup_hint() == "set all of: A, B"
+}

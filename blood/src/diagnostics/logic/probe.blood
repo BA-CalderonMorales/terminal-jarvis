@@ -1,0 +1,84 @@
+namespace terminal_jarvis.diagnostics
+
+priv const PROBE_TIMEOUT_NS: u64 = 3_000_000_000u64
+priv const PROBE_POLL_MS: u64 = 50u64
+priv const PROBE_MAX_BYTES: u64 = 65_536u64
+
+pub fn probe_version(command: str, args: Vec<str>) -> Option<str> needs { std.sys.Process, std.sys.Env, std.sys.Fs, std.sys.Clock } {
+    let child = try {
+        terminal_jarvis.runtime.spawn_program(command, args)?
+    } catch {
+        terminal_jarvis.contracts.Error { .. } => return .None,
+    }
+    let started = std.sys.Clock.now()
+    let text = ""
+    loop {
+        if (std.sys.Clock.now() - started) >= PROBE_TIMEOUT_NS {
+            child.abort()
+            return .None
+        }
+        match child.next(PROBE_POLL_MS) {
+            .Line { line: .Out { text: line } } => {
+                if text.len() + line.len() + 1u64 > PROBE_MAX_BYTES {
+                    child.abort()
+                    return .None
+                }
+                text.push(line)
+                text.push("\n")
+            }
+            .Line { line: .Err { .. } } => {}
+            .Idle => {}
+            .Done => break,
+        }
+    }
+    if child.finish() != 0i32 {
+        return .None
+    }
+    let lines: Vec<str> = Vec.new()
+    for raw in text.lines() {
+        let t = raw.trim()
+        if !t.is_empty() {
+            lines.push(t)
+        }
+    }
+    if lines.is_empty() {
+        return .None
+    }
+    let choice: str = lines[0u64].clone()
+    for l in lines {
+        if has_ascii_digit(l) {
+            choice = l.clone()
+            break
+        }
+    }
+    .Some(take_chars(choice, 48u64))
+}
+
+priv fn has_ascii_digit(s: str) -> bool {
+    let i: u64 = 0u64
+    let n = s.len()
+    loop {
+        if i >= n { break }
+        let b = s.byte(i)
+        if b >= 48u8 && b <= 57u8 {
+            return true
+        }
+        i = i + 1u64
+    }
+    false
+}
+
+priv fn take_chars(s: str, max_chars: u64) -> str {
+    let idx: u64 = 0u64
+    let taken: u64 = 0u64
+    let n = s.len()
+    loop {
+        if idx >= n || taken >= max_chars {
+            break
+        }
+        let d = std.text.decode_char(s, idx)
+        idx = idx + d.len
+        taken = taken + 1u64
+    }
+    s[0u64..idx].clone()
+}

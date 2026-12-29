@@ -1,0 +1,8 @@
+// Public face of the security domain.
+namespace terminal_jarvis.security
+
+@derive(Eq, Show)
+pub struct Verdict {
+    pub clean: bool
+    pub detail: str
+}

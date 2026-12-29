@@ -1,0 +1,69 @@
+namespace terminal_jarvis.flags
+
+priv fn make_flag_toml(name: str, default_val: bool, stage: str) -> str {
+    let def_s = if default_val { "true" } else { "false" }
+    "name = \"${name}\"\ndefault = ${def_s}\nstage = \"${stage}\"\ndescription = \"A fixture flag for ${name}.\"\nsince = \"0.1.26\"\n"
+}
+
+test "registry parses valid file and enforces schema" {
+    let ok_flags = build_registry([("fast-scan", make_flag_toml("fast-scan", false, "preview"))])?
+    assert ok_flags.len() == 1u64
+    assert ok_flags[0u64].name == "fast-scan"
+    assert ok_flags[0u64].stage == .Preview
+    assert !ok_flags[0u64].default
+
+    assert (try { let _ = build_registry([("x", make_flag_toml("x", true, "labs"))])?; false } catch { terminal_jarvis.contracts.Error { message } => message.contains("labs flag must default to false") })
+    assert (try { let _ = build_registry([("other", make_flag_toml("x", false, "stable"))])?; false } catch { terminal_jarvis.contracts.Error { message } => message.contains("must equal its directory") })
+    assert (try { let _ = build_registry([("Bad", make_flag_toml("Bad", false, "stable"))])?; false } catch { terminal_jarvis.contracts.Error { message } => message.contains("kebab-case") })
+    assert (try { let _ = build_registry([("a--b", make_flag_toml("a--b", false, "stable"))])?; false } catch { terminal_jarvis.contracts.Error { message } => message.contains("kebab-case") })
+    let f = make_flag_toml("x", false, "stable")
+    assert (try { let _ = build_registry([("x", f.clone()), ("x", f.clone())])?; false } catch { terminal_jarvis.contracts.Error { message } => message.contains("declared twice") })
+}
+
+test "env names and switch parsing" {
+    assert env_name("two-words") == "TJ_FLAG_TWO_WORDS"
+    assert parse_switch("1") == .Some(true)
+    assert parse_switch("ON") == .Some(true)
+    assert parse_switch(" true ") == .Some(true)
+    assert parse_switch("0") == .Some(false)
+    assert parse_switch("Off") == .Some(false)
+    assert parse_switch("FALSE") == .Some(false)
+    assert parse_switch("yes").is_none()
+    assert parse_switch("").is_none()
+}
+
+test "resolve precedence env > settings > default" {
+    let f = build_registry([("two-words", make_flag_toml("two-words", false, "preview"))])?[0u64].clone()
+    let choices: Map<str, bool> = Map.new()
+    let r1 = resolve_flag(f, choices, { (_k: str) -> Option<str> => .None })
+    assert !r1.enabled && r1.source == .Default
+
+    choices.insert("two-words", true)
+    let r2 = resolve_flag(f, choices, { (_k: str) -> Option<str> => .None })
+    assert r2.enabled && r2.source == .Settings
+
+    let r3 = resolve_flag(f, choices, { (k: str) -> Option<str> => if k == "TJ_FLAG_TWO_WORDS" { .Some("0") } else { .None } })
+    assert !r3.enabled && r3.source == .Env
+}
+
+test "settings parse and render sorted" {
+    let data = "# header\n[other]\nfoo = bar\n[flags]\nb-flag = true\na-flag = false # inline\n"
+    let choices = parse_choices(data)?
+    assert choices.len() == 2u64
+    let rendered = render_choices(choices)
+    assert rendered == "# Terminal Jarvis settings\n[flags]\na-flag = false\nb-flag = true\n"
+
+    assert (try { let _ = parse_choices("a-flag = true\n")?; false } catch { terminal_jarvis.contracts.Error { message } => message.contains("outside a table") })
+    assert (try { let _ = parse_choices("[flags]\na-flag = yes\n")?; false } catch { terminal_jarvis.contracts.Error { message } => message.contains("not true or false") })
+}
+
+test "embedded flags registry loads cleanly" {
+    provide { std.sys.Host } {
+        let all = load_registry(terminal_jarvis.context.EMBEDDED_FLAGS)?
+        for f in all {
+            assert f.stage != .Labs || !f.default
+        }
+        let disk = load_registry("../flags")?
+        assert all == disk
+    }
+}

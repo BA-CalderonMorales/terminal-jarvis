@@ -1,0 +1,34 @@
+namespace terminal_jarvis.diagnostics
+
+pub fn platform_supported(input: DiagnosticInput) -> bool {
+    let triple_ok = match (input.platform.os, input.platform.arch, input.platform.libc) {
+        ("linux", "x86_64" | "aarch64", "gnu") => true,
+        ("macos", "x86_64" | "aarch64", "n/a") => true,
+        ("windows", "x86_64", "n/a") => true,
+        _ => false,
+    }
+    triple_ok && input.platform.wsl != "wsl1-or-unknown"
+}
+
+pub fn platform_target_name(input: DiagnosticInput) -> str {
+    platform_name_for(input.platform.os, input.platform.arch, input.platform.libc)
+}
+
+pub fn platform_name_for(os_name: str, arch_name: str, libc_name: str) -> str {
+    match (os_name, arch_name, libc_name) {
+        ("linux", "x86_64", "gnu") => "linux-x64-gnu",
+        ("linux", "aarch64", "gnu") => "linux-arm64-gnu",
+        ("macos", "x86_64", "n/a") => "macos-x64",
+        ("macos", "aarch64", "n/a") => "macos-arm64",
+        ("windows", "x86_64", "n/a") => "windows-x64-msvc",
+        _ => "unsupported",
+    }
+}
+
+pub fn allowed_value(value: str, allowed: Vec<str>) -> Option<str> {
+    if allowed.contains(value) {
+        .Some(value.clone())
+    } else {
+        .None
+    }
+}

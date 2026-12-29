@@ -1,0 +1,57 @@
+namespace terminal_jarvis.contracts
+
+@derive(Copy, Eq, Ord, Hash, Show)
+pub enum Capability {
+    Download,
+    Update,
+    Headless,
+    Version,
+    Stats,
+    Models,
+    Security,
+    Yolo,
+    Ui,
+}
+
+pub fn all_capabilities() -> Vec<Capability> {
+    [
+        Capability.Download,
+        Capability.Update,
+        Capability.Headless,
+        Capability.Version,
+        Capability.Stats,
+        Capability.Models,
+        Capability.Security,
+        Capability.Yolo,
+        Capability.Ui,
+    ]
+}
+
+pub fn Capability.as_str(c: Capability) -> str {
+    match c {
+        .Download => "download",
+        .Update => "update",
+        .Headless => "headless",
+        .Version => "version",
+        .Stats => "stats",
+        .Models => "models",
+        .Security => "security",
+        .Yolo => "yolo",
+        .Ui => "ui",
+    }
+}
+
+pub fn Capability.parse(value: str) -> Option<Capability> {
+    match value {
+        "download" => .Some(.Download),
+        "update" => .Some(.Update),
+        "headless" => .Some(.Headless),
+        "version" => .Some(.Version),
+        "stats" => .Some(.Stats),
+        "models" => .Some(.Models),
+        "security" => .Some(.Security),
+        "yolo" => .Some(.Yolo),
+        "ui" => .Some(.Ui),
+        _ => .None,
+    }
+}

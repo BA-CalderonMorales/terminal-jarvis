@@ -1,0 +1,6 @@
+// Public face of the cli domain.
+namespace terminal_jarvis.cli
+
+pub fn default_terminal_width() -> u64 {
+    100u64
+}

@@ -1,0 +1,42 @@
+namespace terminal_jarvis.converse
+
+pub fn clean(raw: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(raw.len())
+    let i: u64 = 0u64
+    let n = raw.len()
+    let in_csi = false
+    let in_esc = false
+    loop {
+        if i >= n { break }
+        let b = raw.byte(i)
+        if in_csi {
+            if b >= 0x40u8 && b <= 0x7Eu8 {
+                in_csi = false
+            }
+            i = i + 1u64
+            continue
+        }
+        if in_esc {
+            in_esc = false
+            if b == 0x5Bu8 {
+                // '[' starts CSI sequence
+                in_csi = true
+            }
+            i = i + 1u64
+            continue
+        }
+        if b == 0x1Bu8 {
+            in_esc = true
+            i = i + 1u64
+            continue
+        }
+        if b == 13u8 || (b < 32u8 && b != 10u8) || b == 127u8 {
+            i = i + 1u64
+            continue
+        }
+        out.push_byte(b)
+        i = i + 1u64
+    }
+    let text = try { out.to_str()? } catch { std.Malformed { .. } => raw.clone() }
+    text.trim()
+}

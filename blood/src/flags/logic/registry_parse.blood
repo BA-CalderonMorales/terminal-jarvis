@@ -1,0 +1,116 @@
+namespace terminal_jarvis.flags
+
+priv fn allowed_flag_keys() -> Vec<str> {
+    ["name", "default", "stage", "description", "since"]
+}
+
+pub fn parse_flag(dir: str, data: str) -> Flag fails { terminal_jarvis.contracts.Error } {
+    let fields = try {
+        terminal_jarvis.catalog.parse_fields(data)?
+    } catch {
+        e => fail terminal_jarvis.contracts.err("flag '${dir}': ${e.message}")
+    }
+    let allowed = allowed_flag_keys()
+    for k in terminal_jarvis.catalog.sorted_keys(fields) {
+        if !allowed.contains(k) {
+            fail terminal_jarvis.contracts.err("flag '${dir}': unknown field '${k}'")
+        }
+    }
+    let name = try {
+        terminal_jarvis.catalog.field_string(fields, "name")?
+    } catch {
+        e => fail terminal_jarvis.contracts.err("flag '${dir}': ${e.message}")
+    }
+    if name != dir {
+        fail terminal_jarvis.contracts.err("flag '${dir}': name '${name}' must equal its directory")
+    }
+    if !is_kebab(name) {
+        fail terminal_jarvis.contracts.err("flag '${dir}': name must be kebab-case (a-z, 0-9, dashes)")
+    }
+    let default = match fields.get_view("default") {
+        .Some("true") => true,
+        .Some("false") => false,
+        _ => fail terminal_jarvis.contracts.err("flag '${dir}': default must be true or false"),
+    }
+    let stage_str = try {
+        terminal_jarvis.catalog.field_string(fields, "stage")?
+    } catch {
+        e => fail terminal_jarvis.contracts.err("flag '${dir}': ${e.message}")
+    }
+    let stage: Stage = match stage_str {
+        "stable" => .Stable,
+        "preview" => .Preview,
+        "labs" => .Labs,
+        other => fail terminal_jarvis.contracts.err("flag '${dir}': stage '${other}' must be stable, preview, or labs"),
+    }
+    if stage == .Labs && default {
+        fail terminal_jarvis.contracts.err("flag '${dir}': a labs flag must default to false")
+    }
+    let description = try {
+        terminal_jarvis.catalog.field_string(fields, "description")?
+    } catch {
+        e => fail terminal_jarvis.contracts.err("flag '${dir}': ${e.message}")
+    }
+    let desc_chars = count_chars(description)
+    if description.trim().is_empty() || desc_chars > MAX_DESCRIPTION {
+        fail terminal_jarvis.contracts.err("flag '${dir}': description must be 1-${MAX_DESCRIPTION} characters")
+    }
+    let since = try {
+        terminal_jarvis.catalog.field_string(fields, "since")?
+    } catch {
+        e => fail terminal_jarvis.contracts.err("flag '${dir}': ${e.message}")
+    }
+    if !is_version(since) {
+        fail terminal_jarvis.contracts.err("flag '${dir}': since '${since}' must look like 0.1.26")
+    }
+    Flag { name, default, stage, description, since }
+}
+
+priv fn count_chars(s: str) -> u64 {
+    let n: u64 = 0u64
+    for _c in s.chars() {
+        n = n + 1u64
+    }
+    n
+}
+
+pub fn is_kebab(name: str) -> bool {
+    if name.is_empty() || name.len() > MAX_NAME {
+        return false
+    }
+    let first = name.byte(0u64)
+    if first < 97u8 || first > 122u8 {
+        return false
+    }
+    for part in name.split("-") {
+        if part.is_empty() {
+            return false
+        }
+        let i: u64 = 0u64
+        loop {
+            if i >= part.len() {
+                break
+            }
+            let b = part.byte(i)
+            let ok = (b >= 97u8 && b <= 122u8) || (b >= 48u8 && b <= 57u8)
+            if !ok {
+                return false
+            }
+            i = i + 1u64
+        }
+    }
+    true
+}
+
+pub fn is_version(s: str) -> bool {
+    let parts = s.split(".")
+    if parts.len() != 3u64 {
+        return false
+    }
+    for p in parts {
+        if terminal_jarvis.catalog.parse_ascii_u64(p).is_none() {
+            return false
+        }
+    }
+    true
+}

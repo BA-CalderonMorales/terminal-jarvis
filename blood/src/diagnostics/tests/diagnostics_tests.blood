@@ -1,0 +1,46 @@
+namespace terminal_jarvis.diagnostics
+
+test "redactor masks home and temp prefixes and cleans control chars" {
+    let r = Redactor.new(.Some("/home/alice"), .Some("/tmp/work"))
+    assert r.full("/home/alice/.config/tj") == "~/.config/tj"
+    assert r.full("/home/alice") == "~"
+    assert r.full("/tmp/work/out") == "$$TMP/out"
+    assert r.full("/usr/bin/codex") == "/usr/bin/codex"
+    assert r.minimal("/usr/bin/codex") == "codex"
+    assert segment("valid_name-1") == "valid_name-1"
+    assert segment("bad/name") == "invalid"
+    assert segment("") == "invalid"
+    assert clean("a\nb\tc") == "a?b?c"
+}
+
+test "json quoting escapes control chars and quotes" {
+    assert json_quote("ab") == "\"ab\""
+    assert json_quote("a\"b") == "\"a\\\"b\""
+    assert json_quote("a\\b") == "\"a\\\\b\""
+    assert json_quote("a\nb") == "\"a\\nb\""
+    assert json_quote("a\rb") == "\"a\\rb\""
+    assert json_quote("a\tb") == "\"a\\tb\""
+    assert json_quote("a b") == "\"a b\""
+}
+
+test "report data json and concise filtering" {
+    let first = Record.new("a", .Ready, .Info, "b").with_action("c")
+    let second = Record.new("harness.codex.support", .Ready, .Info, "ok")
+    let third = Record.new("harness.codex.readiness", .Missing, .Info, "not-ready")
+    let report = Report { records: [first, second, third], ready_harnesses: 1u64, ok: true }
+    assert report.json_data().contains("\"ready_harnesses\":1")
+    assert report.json_data().contains("\"action\":\"c\"")
+    assert report.json_data().contains("\"action\":null")
+    assert report.exit_code() == 0i32
+    let concise = report.concise()
+    assert concise.records.len() == 2u64
+}
+
+test "platform_name_for maps supported targets" {
+    assert platform_name_for("linux", "x86_64", "gnu") == "linux-x64-gnu"
+    assert platform_name_for("linux", "aarch64", "gnu") == "linux-arm64-gnu"
+    assert platform_name_for("macos", "x86_64", "n/a") == "macos-x64"
+    assert platform_name_for("macos", "aarch64", "n/a") == "macos-arm64"
+    assert platform_name_for("windows", "x86_64", "n/a") == "windows-x64-msvc"
+    assert platform_name_for("linux", "x86_64", "musl") == "unsupported"
+}

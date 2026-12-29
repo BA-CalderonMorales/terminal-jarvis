@@ -1,0 +1,86 @@
+namespace terminal_jarvis.gates
+
+@derive(Eq, Show)
+pub struct Selection {
+    pub name: str
+    pub source: str
+}
+
+pub struct GateMemo {
+    pub entry: Option<(str, str)>
+}
+
+pub fn GateMemo.new() -> GateMemo {
+    GateMemo { entry: .None }
+}
+
+pub fn GateMemo.hit(m: GateMemo, gate: str, workspace: str) -> bool {
+    match m.entry {
+        .Some((g, ws)) => g == gate && ws == workspace,
+        .None => false,
+    }
+}
+
+pub fn GateMemo.set(mut m: GateMemo, gate: str, workspace: str) {
+    m.entry = .Some((gate.clone(), workspace.clone()))
+}
+
+pub fn GateMemo.clear(mut m: GateMemo) {
+    m.entry = .None
+}
+
+pub fn selected(home: str) -> Option<Selection> needs { std.sys.Env, std.sys.Fs } fails { terminal_jarvis.contracts.Error } {
+    if std.sys.Env.var("TERMINAL_JARVIS_GATE") is .Some(v) {
+        if !v.is_empty() {
+            if v == "off" {
+                return .None
+            }
+            return .Some(Selection { name: v, source: "environment" })
+        }
+    }
+    let path = std.path.join(home, "gate.toml")
+    let exists = try { std.sys.Fs.exists(path)? } catch { std.sys.IoError { .. } => false }
+    if !exists {
+        return .None
+    }
+    let data = try {
+        std.sys.Fs.read_text(path)?
+    } catch {
+        std.sys.IoError { .. } => fail terminal_jarvis.contracts.err("cannot read ${path}"),
+        std.Malformed { .. } => fail terminal_jarvis.contracts.err("invalid UTF-8 in ${path}"),
+    }
+    for raw in data.lines() {
+        let line = raw.trim()
+        if line.is_empty() || line.starts_with("#") {
+            continue
+        }
+        let eq = try { line.find("=")? } catch { std.NotFound { .. } => continue }
+        let key: view str = line[0u64..eq]
+        if key.trim() != "enabled" {
+            continue
+        }
+        let rest = line[(eq + 1u64)..line.len()].clone()
+        let stripped = terminal_jarvis.catalog.strip_comment(rest).trim()
+        if stripped.len() >= 2u64 && stripped.starts_with("\"") && stripped.ends_with("\"") {
+            let name = stripped[1u64..(stripped.len() - 1u64)].clone()
+            return .Some(Selection { name, source: "config" })
+        }
+    }
+    .None
+}
+
+pub fn enable(home: str, name: str, mut memo: GateMemo) needs { std.sys.Fs } fails { terminal_jarvis.contracts.Error } {
+    memo.clear()
+    try { std.sys.Fs.make_dir_all(home)? } catch { std.sys.IoError { .. } => fail terminal_jarvis.contracts.err("cannot create ${home}") }
+    let path = std.path.join(home, "gate.toml")
+    try { std.sys.write_text(path, "enabled = \"${name}\"\n")? } catch { std.sys.IoError { .. } => fail terminal_jarvis.contracts.err("cannot write ${path}") }
+}
+
+pub fn disable(home: str, mut memo: GateMemo) needs { std.sys.Fs } fails { terminal_jarvis.contracts.Error } {
+    memo.clear()
+    let path = std.path.join(home, "gate.toml")
+    let exists = try { std.sys.Fs.exists(path)? } catch { std.sys.IoError { .. } => false }
+    if exists {
+        try { std.sys.Fs.remove(path)? } catch { std.sys.IoError { .. } => fail terminal_jarvis.contracts.err("cannot remove ${path}") }
+    }
+}

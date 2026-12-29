@@ -1,0 +1,67 @@
+namespace terminal_jarvis.cli
+
+pub fn guard_default_yes(token: str) -> bool {
+    token.starts_with("download:") || token.starts_with("update:")
+}
+
+pub fn guard_bracket(default_yes: bool) -> str {
+    if default_yes { "[Y/n]" } else { "[y/N]" }
+}
+
+pub fn guard_consent(answer: str) needs { std.sys.Env } fails { Failure } {
+    let norm = terminal_jarvis.context.ascii_lower(answer.trim())
+    if norm == "y" || norm == "yes" {
+        return ()
+    }
+    fail fail_safety("confirmation_declined", "cancelled; nothing was run", "review the plan and retry when ready")
+}
+
+pub fn guard_confirm_error(token: str) -> Failure needs { std.sys.Env } {
+    fail_safety(
+        "confirmation_required",
+        "noninteractive execution requires --no-input --confirm=${token}",
+        "review the plan, then pass --no-input --confirm=${token}",
+    )
+}
+
+pub fn guard_reject_irrelevant(options: Options) needs { std.sys.Env } fails { Failure } {
+    if options.no_input || options.confirm.is_some() || options.allow_dangerous {
+        fail fail_usage(
+            "option_not_applicable",
+            "lifecycle options are not valid for a read-only capability",
+            "remove the lifecycle option",
+        )
+    }
+}
+
+pub fn read_stdin_line() -> str needs { std.sys.Env, std.sys.Stdio } fails { Failure } {
+    let buf = std.bytes.Bytes.new()
+    let n = try {
+        std.sys.Stdio.read_in(mut buf)?
+    } catch {
+        std.sys.IoError { .. } => fail fail_state("prompt_failed", "cannot read input from stdin", "retry with --no-input and --confirm"),
+    }
+    if n == 0u64 {
+        return ""
+    }
+    let s = try {
+        buf.to_str()?
+    } catch {
+        std.Malformed { .. } => "",
+    }
+    let lines = s.lines()
+    if lines.is_empty() { s } else { lines[0u64].clone() }
+}
+
+pub fn ask_in_terminal(lead: str, token: str, default_yes: bool, term_w: u64) needs { std.sys.Env, std.sys.Stdio } fails { Failure } {
+    for ln in wrap_text(lead.trim(), term_w) {
+        std.sys.Stdio.eprintln(ln)
+    }
+    let br = guard_bracket(default_yes)
+    let full = "Continue with ${token}? ${br}"
+    let short = "Continue? ${br}"
+    let question = if cells_of(full) <= term_w { full } else { short }
+    std.sys.Stdio.eprintln(question)
+    let answer = read_stdin_line()?
+    guard_consent(answer)?
+}

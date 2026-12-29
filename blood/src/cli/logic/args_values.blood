@@ -1,0 +1,202 @@
+namespace terminal_jarvis.cli
+
+pub fn tail_vec(words: Vec<str>, from: u64) -> Vec<str> {
+    let out: Vec<str> = Vec.new()
+    let i = from
+    loop {
+        if i >= words.len() { break }
+        out.push(words[i].clone())
+        i = i + 1u64
+    }
+    out
+}
+
+pub fn valid_settings(words: Vec<str>) -> Vec<str> fails { terminal_jarvis.contracts.Error } {
+    if words.is_empty() {
+        return Vec.new()
+    }
+    if words.len() == 1u64 && words[0u64] == "list" {
+        return words.clone()
+    }
+    if words.len() == 3u64 && words[0u64] == "set" && (words[2u64] == "on" || words[2u64] == "off") {
+        return words.clone()
+    }
+    if words.len() == 2u64 && words[0u64] == "reset" {
+        return words.clone()
+    }
+    fail terminal_jarvis.contracts.err("usage: terminal-jarvis settings [list|set <flag> on|off|reset <flag>]")
+}
+
+pub fn settings_preview_only(action: Action, options: Options) -> bool {
+    (action is .Settings { .. })
+        && options.dry_run
+        && options.confirm.is_none()
+        && !options.allow_dangerous
+        && !options.no_input
+}
+
+pub fn at_most_one(words: Vec<str>, usage: str) -> Vec<str> fails { terminal_jarvis.contracts.Error } {
+    if words.len() <= 1u64 {
+        words.clone()
+    } else {
+        fail terminal_jarvis.contracts.err("usage: terminal-jarvis ${usage}")
+    }
+}
+
+pub fn valid_choice(words: Vec<str>, command: str, choices: Vec<str>) -> Vec<str> fails { terminal_jarvis.contracts.Error } {
+    if words.is_empty() {
+        return Vec.new()
+    }
+    if words.len() == 1u64 && choices.contains(words[0u64]) {
+        return words.clone()
+    }
+    fail terminal_jarvis.contracts.err("usage: terminal-jarvis ${command} [${std.text.join(choices, "|")}]")
+}
+
+pub fn valid_auth(words: Vec<str>) -> Vec<str> fails { terminal_jarvis.contracts.Error } {
+    if words.len() <= 1u64 {
+        return words.clone()
+    }
+    if words.len() == 2u64 && (words[0u64] == "help" || words[0u64] == "set") {
+        return words.clone()
+    }
+    fail terminal_jarvis.contracts.err("usage: terminal-jarvis auth [help|set] <harness>")
+}
+
+pub fn valid_gate(words: Vec<str>) -> Vec<str> fails { terminal_jarvis.contracts.Error } {
+    if words.is_empty() {
+        return Vec.new()
+    }
+    if words.len() == 1u64 && (words[0u64] == "status" || words[0u64] == "list" || words[0u64] == "enable" || words[0u64] == "disable" || words[0u64] == "run" || words[0u64] == "help") {
+        return words.clone()
+    }
+    if words.len() == 2u64 && (words[0u64] == "enable" || words[0u64] == "run") {
+        return words.clone()
+    }
+    fail terminal_jarvis.contracts.err("usage: terminal-jarvis gate [status|list|enable [trivy]|disable|run [trivy]]")
+}
+
+pub fn exact_action(words: Vec<str>, move action: Action, usage: str) -> Action fails { terminal_jarvis.contracts.Error } {
+    if words.len() == 1u64 {
+        action
+    } else {
+        fail terminal_jarvis.contracts.err("usage: ${usage}")
+    }
+}
+
+pub fn one_arg(words: Vec<str>, command: str) -> str fails { terminal_jarvis.contracts.Error } {
+    if words.len() == 2u64 {
+        words[1u64].clone()
+    } else {
+        fail terminal_jarvis.contracts.err("usage: terminal-jarvis ${command} <harness>")
+    }
+}
+
+pub fn optional_one(words: Vec<str>, command: str) -> Option<str> fails { terminal_jarvis.contracts.Error } {
+    if words.len() == 1u64 {
+        .None
+    } else if words.len() == 2u64 {
+        .Some(words[1u64].clone())
+    } else {
+        fail terminal_jarvis.contracts.err("usage: terminal-jarvis ${command} [harness]")
+    }
+}
+
+pub fn parse_version_args(words: Vec<str>) -> Action fails { terminal_jarvis.contracts.Error } {
+    if words.is_empty() {
+        .Version { verbose: false }
+    } else if words.len() == 1u64 && words[0u64] == "info" {
+        .Version { verbose: true }
+    } else {
+        fail terminal_jarvis.contracts.err("usage: terminal-jarvis version [--verbose]")
+    }
+}
+
+pub fn parse_plan_args(words: Vec<str>) -> Action fails { terminal_jarvis.contracts.Error } {
+    if words.len() == 1u64 {
+        let cap = match terminal_jarvis.contracts.Capability.parse(words[0u64]) {
+            .Some(c) => c,
+            .None => fail terminal_jarvis.contracts.err("unknown capability '${words[0u64]}'"),
+        }
+        .Plan { harness: .None, capability: cap }
+    } else if words.len() == 2u64 {
+        let cap = match terminal_jarvis.contracts.Capability.parse(words[1u64]) {
+            .Some(c) => c,
+            .None => fail terminal_jarvis.contracts.err("unknown capability '${words[1u64]}'"),
+        }
+        .Plan { harness: .Some(words[0u64].clone()), capability: cap }
+    } else {
+        fail terminal_jarvis.contracts.err("usage: terminal-jarvis plan [harness] <capability>")
+    }
+}
+
+pub fn parse_run_child(words: Vec<str>, child: Vec<str>, boundary: bool) -> Action fails { terminal_jarvis.contracts.Error } {
+    let run_help = words.len() == 2u64 && !words[0u64].starts_with("-") && is_help_flag(words[1u64])
+    validate_child_flags(words, boundary, run_help)?
+    let out = words.clone()
+    for c in child { out.push(c.clone()) }
+    .Run { args: out }
+}
+
+pub fn parse_direct_child(harness: str, words: Vec<str>, child: Vec<str>, boundary: bool) -> Action fails { terminal_jarvis.contracts.Error } {
+    let help_ok = words.len() == 1u64 && is_help_flag(words[0u64])
+    validate_child_flags(words, boundary, help_ok)?
+    let out = words.clone()
+    for c in child { out.push(c.clone()) }
+    .Direct { harness: harness.clone(), extra: out }
+}
+
+priv fn validate_child_flags(words: Vec<str>, boundary: bool, compat_help: bool) fails { terminal_jarvis.contracts.Error } {
+    if !boundary && compat_help {
+        return ()
+    }
+    for w in words {
+        if w.starts_with("-") {
+            fail terminal_jarvis.contracts.err("child flag '${w}' requires an explicit `--` boundary")
+        }
+    }
+}
+
+priv fn is_help_flag(word: str) -> bool {
+    word == "--help" || word == "-h"
+}
+
+pub fn command_help_action(words: Vec<str>) -> Option<Action> {
+    if words.len() == 2u64 && is_help_flag(words[1u64]) {
+        match canonical_command_name(words[0u64]) {
+            .Some(cmd) => .Some(.CommandHelp { command: cmd }),
+            .None => .None,
+        }
+    } else {
+        .None
+    }
+}
+
+pub fn parse_help_args(words: Vec<str>) -> Action fails { terminal_jarvis.contracts.Error } {
+    if words.len() == 1u64 {
+        .Help
+    } else if words.len() == 2u64 {
+        match canonical_command_name(words[1u64]) {
+            .Some(cmd) => .CommandHelp { command: cmd },
+            .None => fail terminal_jarvis.contracts.err("unknown command '${words[1u64]}'"),
+        }
+    } else {
+        fail terminal_jarvis.contracts.err("usage: terminal-jarvis help [command]")
+    }
+}
+
+priv fn canonical_command_name(value: str) -> Option<str> {
+    let name = match value {
+        "tools" => "list",
+        "status" => "check",
+        "info" => "show",
+        other => other,
+    }
+    let known: Vec<str> = [
+        "help", "version", "list", "graveyard", "check", "current", "use",
+        "show", "plan", "run", "install", "update", "self-update",
+        "auth", "config", "cache", "security", "gate", "settings",
+        "templates", "db",
+    ]
+    if known.contains(name) { .Some(name.clone()) } else { .None }
+}

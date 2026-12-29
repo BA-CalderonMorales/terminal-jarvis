@@ -1,0 +1,43 @@
+namespace terminal_jarvis.cli
+
+@derive(Eq, Show)
+pub struct Failure {
+    pub exit_code: i32
+    pub code: str
+    pub message: str
+    pub next_action: str
+}
+
+priv fn make_failure(exit_code: i32, code: str, message: str, next_action: str) -> Failure needs { std.sys.Env } {
+    Failure {
+        exit_code,
+        code: code.clone(),
+        message: terminal_jarvis.diagnostics.redact_process_text(message),
+        next_action: terminal_jarvis.diagnostics.redact_process_text(next_action),
+    }
+}
+
+pub fn fail_usage(code: str, message: str, next_action: str) -> Failure needs { std.sys.Env } {
+    make_failure(2i32, code, message, next_action)
+}
+
+pub fn fail_state(code: str, message: str, next_action: str) -> Failure needs { std.sys.Env } {
+    make_failure(3i32, code, message, next_action)
+}
+
+pub fn fail_unavailable(code: str, message: str, next_action: str) -> Failure needs { std.sys.Env } {
+    make_failure(4i32, code, message, next_action)
+}
+
+pub fn fail_safety(code: str, message: str, next_action: str) -> Failure needs { std.sys.Env } {
+    make_failure(5i32, code, message, next_action)
+}
+
+pub fn Failure.rendered(f: Failure) -> str {
+    let ends_punct = f.message.ends_with(".")
+        || f.message.ends_with(":")
+        || f.message.ends_with("!")
+        || f.message.ends_with("?")
+    let gap = if ends_punct { " " } else { ": " }
+    "${f.message}${gap}${f.next_action}"
+}

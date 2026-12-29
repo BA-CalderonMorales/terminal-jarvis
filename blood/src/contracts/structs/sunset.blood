@@ -1,0 +1,43 @@
+namespace terminal_jarvis.contracts
+
+@derive(Eq, Show)
+pub struct Sunset {
+    pub at: str
+    pub note: str
+    pub replaced_by: Option<str>
+}
+
+@derive(Copy, Eq, Show)
+pub enum SunsetState {
+    Scheduled,
+    Done,
+}
+
+pub fn Sunset.successor(s: Sunset) -> str {
+    match s.replaced_by {
+        .Some(v) => v.clone(),
+        .None => "no named successor",
+    }
+}
+
+pub fn Sunset.state(s: Sunset, today: str) -> SunsetState {
+    if !today.is_empty() && s.at <= today {
+        .Done
+    } else {
+        .Scheduled
+    }
+}
+
+pub fn Sunset.verb(s: Sunset, today: str) -> str {
+    match s.state(today) {
+        .Done => "retired",
+        .Scheduled => "retires",
+    }
+}
+
+pub fn Sunset.adjective(s: Sunset, today: str) -> str {
+    match s.state(today) {
+        .Done => "retired",
+        .Scheduled => "retiring",
+    }
+}

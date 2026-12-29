@@ -1,0 +1,60 @@
+namespace terminal_jarvis.diagnostics
+
+pub fn collect_runtime_records(input: DiagnosticInput, redact: Redactor) -> (Vec<Record>, bool) needs { std.sys.Fs } {
+    let gate_code: Code = if input.runtime.gate == terminal_jarvis.context.EMBEDDED_GATES {
+        .Ready
+    } else {
+        inspect_path(input.runtime.gate, .Directory, input.now_ns, .None)
+    }
+    let route_ok = input.runtime.update_route is "cargo" | "npm" | "homebrew" | "direct"
+    let checksum_ok = input.runtime.checksum is "verified" | "cache-integrity-verified" | "not-applicable" | "unknown"
+    let width_ok = is_valid_width(input.runtime.width)
+    let records: Vec<Record> = [
+        rt_fact("presentation.stdout-tty", if input.runtime.stdout_tty { "true" } else { "false" }),
+        rt_fact("presentation.stderr-tty", if input.runtime.stderr_tty { "true" } else { "false" }),
+        rt_fact("presentation.color", if input.runtime.color { "enabled" } else { "disabled" }),
+        rt_status("presentation.width", width_ok, "${input.runtime.width}", "set COLUMNS to a value from 40 through 120"),
+        rt_status_code("state.gates", gate_code, redact.full(input.runtime.gate), "restore the packaged gate catalog"),
+    ]
+    let route_rec = rt_status_code(
+        "update.route",
+        if route_ok { .Ready } else { .Unknown },
+        input.runtime.update_route,
+        "identify the install channel before updating",
+    )
+    if !route_ok {
+        route_rec = Record { severity: .Warning, ..route_rec }
+    }
+    records.push(move route_rec)
+    let csum_rec = rt_status(
+        "distribution.checksum",
+        checksum_ok,
+        input.runtime.checksum,
+        "repair or refresh the distribution cache",
+    )
+    if input.runtime.checksum == "unknown" {
+        csum_rec = Record { code: .Unknown, severity: .Warning, ..csum_rec }
+    }
+    records.push(move csum_rec)
+    (records, gate_code == .Ready && checksum_ok && width_ok)
+}
+
+priv fn rt_fact(key: str, value: str) -> Record {
+    Record.new(key, .Ready, .Info, value)
+}
+
+priv fn rt_status(key: str, ok: bool, value: str, action: str) -> Record {
+    if ok {
+        rt_fact(key, value)
+    } else {
+        Record.new(key, .Malformed, .Error, value).with_action(action)
+    }
+}
+
+priv fn rt_status_code(key: str, code: Code, value: str, action: str) -> Record {
+    if code == .Ready {
+        rt_fact(key, value)
+    } else {
+        Record.new(key, code, .Error, value).with_action(action)
+    }
+}

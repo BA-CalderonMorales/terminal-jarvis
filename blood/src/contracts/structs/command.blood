@@ -1,0 +1,48 @@
+namespace terminal_jarvis.contracts
+
+@derive(Eq, Show)
+pub struct CommandPlan {
+    pub command: str
+    pub args: Vec<str>
+}
+
+pub fn CommandPlan.new(move command: str, move args: Vec<str>) -> CommandPlan {
+    CommandPlan { command, args }
+}
+
+pub fn CommandPlan.render(p: CommandPlan) -> str {
+    let parts: Vec<str> = Vec.new()
+    parts.push(shell_word(p.command))
+    for arg in p.args {
+        parts.push(shell_word(arg))
+    }
+    std.text.join(parts, " ")
+}
+
+priv fn is_safe_shell_char(c: u32) -> bool {
+    let is_alpha_num = (c >= 97u32 && c <= 122u32)
+        || (c >= 65u32 && c <= 90u32)
+        || (c >= 48u32 && c <= 57u32)
+    if is_alpha_num {
+        return true
+    }
+    // "-_./@:=+"
+    c == 45u32 || c == 95u32 || c == 46u32 || c == 47u32
+        || c == 64u32 || c == 58u32 || c == 61u32 || c == 43u32
+}
+
+priv fn shell_word(value: str) -> str {
+    let safe = true
+    for c in value.chars() {
+        if !is_safe_shell_char(c) {
+            safe = false
+            break
+        }
+    }
+    if safe {
+        value.clone()
+    } else {
+        let escaped = value.replace("'", "'\\''")
+        "'${escaped}'"
+    }
+}

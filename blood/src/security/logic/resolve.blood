@@ -1,0 +1,24 @@
+namespace terminal_jarvis.security
+
+pub fn resolved(command: str) -> str needs { std.sys.Env, std.sys.Fs } {
+    if std.os.windows() {
+        resolve_on_path(command) ?? command.clone()
+    } else {
+        command.clone()
+    }
+}
+
+pub fn scoped_dir() -> Option<str> needs { std.sys.Env, std.sys.Fs, std.sys.Clock } {
+    let pid = std.os.current_pid()
+    let now = std.sys.Clock.wall().ns
+    let seq = std.sync.next_unique_id()
+    let leaf = "terminal-jarvis-package-check-${pid}-${now}-${seq}"
+    let dir = std.path.join(std.sys.temp_dir(), leaf)
+    let ok = try {
+        std.sys.Fs.make_dir_all(dir)?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+    if ok { .Some(dir) } else { .None }
+}

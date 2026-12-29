@@ -1,0 +1,28 @@
+namespace terminal_jarvis.catalog
+
+pub fn strip_comment(line: str) -> str {
+    let quoted = false
+    let escaped = false
+    let n = line.len()
+    let i: u64 = 0u64
+    loop {
+        if i >= n {
+            break
+        }
+        let b = line.byte(i)
+        if escaped {
+            escaped = false
+        } else if b == 92u8 && quoted {
+            // '\\'
+            escaped = true
+        } else if b == 34u8 {
+            // '"'
+            quoted = !quoted
+        } else if b == 35u8 && !quoted {
+            // '#'
+            return line[0..i].clone()
+        }
+        i = i + 1u64
+    }
+    line.clone()
+}

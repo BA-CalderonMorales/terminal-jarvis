@@ -1,0 +1,36 @@
+namespace terminal_jarvis.converse
+
+@derive(Eq, Show)
+pub struct Turn {
+    pub speaker: str
+    pub text: str
+}
+
+@derive(Eq, Show)
+pub struct Transcript {
+    pub a: str
+    pub b: str
+    pub topic: str
+    pub turns: Vec<Turn>
+}
+
+pub fn Transcript.new(a: str, b: str, topic: str) -> Transcript {
+    Transcript { a: a.clone(), b: b.clone(), topic: topic.clone(), turns: Vec.new() }
+}
+
+pub fn Transcript.push_turn(mut t: Transcript, speaker: str, text: str) {
+    t.turns.push(Turn { speaker: speaker.clone(), text: text.clone() })
+}
+
+pub fn Transcript.last_of(t: Transcript, speaker: str) -> Option<str> {
+    let i = t.turns.len()
+    loop {
+        if i == 0u64 {
+            return .None
+        }
+        i = i - 1u64
+        if t.turns[i].speaker == speaker {
+            return .Some(t.turns[i].text.clone())
+        }
+    }
+}

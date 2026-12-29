@@ -29,3 +29,9 @@ GOAL.md
 *.rpm
 default_*
 .aider*
+/blood/.blood/
+/blood/target/
+/blood/terminal-jarvis
+/blood/terminal-jarvis-rel
+/blood/terminal-jarvis.exe
+/blood/shim/target/

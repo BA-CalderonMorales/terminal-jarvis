@@ -1,0 +1,4 @@
+// Public face of the gates domain.
+namespace terminal_jarvis.gates
+
+pub const TICK_SECS: u64 = 5u64

@@ -1,0 +1,77 @@
+namespace terminal_jarvis.cli
+
+@derive(Eq, Show)
+pub struct Invocation {
+    pub harness: str
+    pub capability: terminal_jarvis.contracts.Capability
+    pub extra: Vec<str>
+}
+
+pub fn resolve_run(words: Vec<str>, harnesses: Vec<terminal_jarvis.contracts.Harness>, home: str) -> Invocation needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { terminal_jarvis.contracts.Error } {
+    if words.is_empty() {
+        let empty: Vec<str> = Vec.new()
+        return Invocation { harness: resolve_active(home)?, capability: .Ui, extra: empty }
+    }
+    let first = words[0u64]
+    if resolve_has_harness(harnesses, first) {
+        return resolve_for_harness(first, tail_vec(words, 1u64))
+    }
+    if first == "headless" {
+        return Invocation { harness: resolve_active(home)?, capability: .Headless, extra: tail_vec(words, 1u64) }
+    }
+    if terminal_jarvis.contracts.Capability.parse(first) is .Some(cap) {
+        if words.len() == 1u64 {
+            let empty: Vec<str> = Vec.new()
+            return Invocation { harness: resolve_active(home)?, capability: cap, extra: empty }
+        }
+        return Invocation { harness: resolve_active(home)?, capability: .Headless, extra: words.clone() }
+    }
+    let selected = resolve_active(home)?
+    if resolve_has_harness(harnesses, selected) {
+        return Invocation { harness: selected, capability: .Headless, extra: words.clone() }
+    }
+    fail terminal_jarvis.contracts.err("active harness '${selected}' is not in the catalog")
+}
+
+pub fn resolve_direct(harness: str, extra: Vec<str>, harnesses: Vec<terminal_jarvis.contracts.Harness>) -> Invocation fails { terminal_jarvis.contracts.Error } {
+    if !resolve_has_harness(harnesses, harness) {
+        let msg = match suggest_harness(harnesses, harness) {
+            .Some(guess) => "unknown command or harness '${harness}'; did you mean '${guess}'?",
+            .None => "unknown command or harness '${harness}'",
+        }
+        fail terminal_jarvis.contracts.err(msg)
+    }
+    if extra.is_empty() {
+        let empty: Vec<str> = Vec.new()
+        return Invocation { harness: harness.clone(), capability: .Ui, extra: empty }
+    }
+    match terminal_jarvis.contracts.Capability.parse(extra[0u64]) {
+        .Some(cap) => Invocation { harness: harness.clone(), capability: cap, extra: tail_vec(extra, 1u64) },
+        .None => Invocation { harness: harness.clone(), capability: .Ui, extra: extra.clone() },
+    }
+}
+
+priv fn resolve_for_harness(harness: str, rest: Vec<str>) -> Invocation {
+    if rest.is_empty() {
+        let empty: Vec<str> = Vec.new()
+        return Invocation { harness: harness.clone(), capability: .Ui, extra: empty }
+    }
+    match terminal_jarvis.contracts.Capability.parse(rest[0u64]) {
+        .Some(cap) => Invocation { harness: harness.clone(), capability: cap, extra: tail_vec(rest, 1u64) },
+        .None => Invocation { harness: harness.clone(), capability: .Headless, extra: rest.clone() },
+    }
+}
+
+priv fn resolve_active(home: str) -> str needs { std.sys.Fs, std.sys.Stdio } fails { terminal_jarvis.contracts.Error } {
+    match terminal_jarvis.context.load_session(home)? {
+        .Some(sess) => sess.active_harness,
+        .None => fail terminal_jarvis.contracts.err("no active harness; run `terminal-jarvis use <harness>` or pass a harness"),
+    }
+}
+
+priv fn resolve_has_harness(harnesses: Vec<terminal_jarvis.contracts.Harness>, name: str) -> bool {
+    for h in harnesses {
+        if h.name == name { return true }
+    }
+    false
+}

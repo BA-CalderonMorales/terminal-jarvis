@@ -1,0 +1,99 @@
+namespace terminal_jarvis.cli
+
+pub fn char_cells(c: u32) -> u64 {
+    if c < 32u32 || c == 127u32 || (c >= 128u32 && c <= 159u32) || is_combining(c) {
+        0u64
+    } else if is_wide(c) {
+        2u64
+    } else {
+        1u64
+    }
+}
+
+priv fn is_combining(v: u32) -> bool {
+    (v >= 0x0300u32 && v <= 0x036Fu32)
+        || (v >= 0x1AB0u32 && v <= 0x1AFFu32)
+        || (v >= 0x1DC0u32 && v <= 0x1DFFu32)
+        || (v >= 0x20D0u32 && v <= 0x20FFu32)
+        || (v >= 0xFE00u32 && v <= 0xFE0Fu32)
+        || (v >= 0xFE20u32 && v <= 0xFE2Fu32)
+        || (v >= 0xE0100u32 && v <= 0xE01EFu32)
+}
+
+priv fn is_wide(v: u32) -> bool {
+    (v >= 0x1100u32 && v <= 0x115Fu32)
+        || v == 0x2329u32
+        || v == 0x232Au32
+        || (v >= 0x2E80u32 && v <= 0xA4CFu32)
+        || (v >= 0xAC00u32 && v <= 0xD7A3u32)
+        || (v >= 0xF900u32 && v <= 0xFAFFu32)
+        || (v >= 0xFE10u32 && v <= 0xFE19u32)
+        || (v >= 0xFE30u32 && v <= 0xFE6Fu32)
+        || (v >= 0xFF00u32 && v <= 0xFF60u32)
+        || (v >= 0xFFE0u32 && v <= 0xFFE6u32)
+        || (v >= 0x1F300u32 && v <= 0x1FAFFu32)
+        || (v >= 0x20000u32 && v <= 0x3FFFDu32)
+}
+
+pub fn display_width(value: str) -> u64 {
+    let width: u64 = 0u64
+    let i: u64 = 0u64
+    let n = value.len()
+    loop {
+        if i >= n { break }
+        let d = std.text.decode_char(value, i)
+        i = i + d.len
+        if d.c == 0x1Bu32 && i < n && value.byte(i) == 0x5Bu8 {
+            i = i + 1u64
+            loop {
+                if i >= n { break }
+                let b = value.byte(i)
+                i = i + 1u64
+                if b >= 0x40u8 && b <= 0x7Eu8 {
+                    break
+                }
+            }
+        } else {
+            width = width + char_cells(d.c)
+        }
+    }
+    width
+}
+
+pub fn cells_of(text: str) -> u64 {
+    let w: u64 = 0u64
+    for c in text.chars() {
+        w = w + char_cells(c)
+    }
+    w
+}
+
+pub fn repeat_char(s: str, count: u64) -> str {
+    let out = ""
+    let i: u64 = 0u64
+    loop {
+        if i >= count { break }
+        out.push(s)
+        i = i + 1u64
+    }
+    out
+}
+
+pub fn pad_right(value: str, target: u64) -> str {
+    let w = display_width(value)
+    if w >= target {
+        value.clone()
+    } else {
+        "${value}${repeat_char(" ", target - w)}"
+    }
+}
+
+pub fn terminal_width() -> u64 needs { std.sys.Env } {
+    match std.sys.Env.var("COLUMNS") {
+        .Some(v) => match terminal_jarvis.catalog.parse_ascii_u64(v.trim()) {
+            .Some(w) => std.num.clamp(w, 40u64, 120u64),
+            .None => 100u64,
+        },
+        .None => 100u64,
+    }
+}

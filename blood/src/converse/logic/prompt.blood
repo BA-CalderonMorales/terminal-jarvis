@@ -1,0 +1,11 @@
+namespace terminal_jarvis.converse
+
+pub const WORD_CAP: str = "80 words or fewer"
+
+pub fn seed_prompt(topic: str, speaker: str) -> str {
+    "You are ${speaker}, in a two-agent terminal conversation. Topic: ${topic}. Open the discussion in ${WORD_CAP}. No tool use."
+}
+
+pub fn reply_prompt(topic: str, speaker: str, other: str, last: str) -> str {
+    "You are ${speaker}, in a two-agent terminal conversation about: ${topic}. ${other} said: \"${last}\" Respond directly in ${WORD_CAP}. No tool use."
+}

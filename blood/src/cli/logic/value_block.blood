@@ -1,0 +1,66 @@
+namespace terminal_jarvis.cli
+
+pub const HEADING_INDENT: u64 = 2u64
+pub const ROW_INDENT: u64 = 4u64
+priv const LABEL_FLOOR: u64 = 8u64
+priv const LABEL_GAP: u64 = 1u64
+
+pub fn render_card(groups: Vec<CardGroup>, width: u64) -> Vec<str> {
+    let lines: Vec<str> = Vec.new()
+    let idx: u64 = 0u64
+    for g in groups {
+        if g.rows.is_empty() {
+            continue
+        }
+        if idx > 0u64 {
+            lines.push("")
+        }
+        idx = idx + 1u64
+        for ln in render_group(g, width) {
+            lines.push(ln.clone())
+        }
+    }
+    lines
+}
+
+priv fn render_group(entry: CardGroup, width: u64) -> Vec<str> {
+    let label_w: u64 = LABEL_FLOOR
+    for r in entry.rows {
+        let lw = count_str_chars(r.label)
+        if lw > label_w {
+            label_w = lw
+        }
+    }
+    let lines: Vec<str> = ["${repeat_char(" ", HEADING_INDENT)}${entry.heading}"]
+    for r in entry.rows {
+        for ln in render_card_row(r, label_w, width) {
+            lines.push(ln.clone())
+        }
+    }
+    lines
+}
+
+priv fn count_str_chars(s: str) -> u64 {
+    let n: u64 = 0u64
+    for _c in s.chars() {
+        n = n + 1u64
+    }
+    n
+}
+
+priv fn render_card_row(row: CardRow, label_width: u64, width: u64) -> Vec<str> {
+    let label = "${repeat_char(" ", ROW_INDENT)}${row.label}"
+    let used = ROW_INDENT + label_width + LABEL_GAP
+    let value_w = if width > used { width - used } else { 0u64 }
+    if cells_of(row.value) <= value_w {
+        let pad_to = ROW_INDENT + label_width
+        return ["${pad_right(label, pad_to)} ${row.value}"]
+    }
+    let hang = repeat_char(" ", ROW_INDENT + 2u64)
+    let out: Vec<str> = [label]
+    let wrap_w = if width > ROW_INDENT + 2u64 { width - (ROW_INDENT + 2u64) } else { 0u64 }
+    for ln in wrap_text(row.value, wrap_w) {
+        out.push("${hang}${ln}")
+    }
+    out
+}

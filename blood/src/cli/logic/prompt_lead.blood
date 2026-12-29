@@ -1,0 +1,45 @@
+namespace terminal_jarvis.cli
+
+pub fn confirm_lead_on(options: Options, harness: terminal_jarvis.contracts.Harness, plan: terminal_jarvis.contracts.CapabilityPlan, extra: Vec<str>, today: str, term_w: u64) -> str needs { std.sys.Clock } {
+    if options.narrate {
+        return output_plan_with_extra(style_plain(), harness, plan.capability, extra, today, term_w)
+    }
+    let ret = match harness.sunset {
+        .Some(s) => {
+            let line = "${s.verb(today)} ${s.at}"
+            if s.replaced_by is .Some(succ) {
+                line.push(" · replaced by ${succ}")
+            }
+            " · ${line}"
+        }
+        .None => "",
+    }
+    "${guard_verb(plan.capability)} ${harness.name} · ${lead_source(plan)}${ret}\n"
+}
+
+priv fn lead_source(plan: terminal_jarvis.contracts.CapabilityPlan) -> str {
+    let args = std.text.join(plan.command.args, " ")
+    match plan.command.command {
+        "npm" => match plan.package {
+            .Some(pkg) => "npm · ${pkg}",
+            .None => "npm · ${lead_last_arg(args)}",
+        },
+        "uv" => "uv tool · ${lead_last_arg(args)}",
+        "pip" | "pipx" => "pip · ${lead_last_arg(args)}",
+        "sh" | "bash" => "remote script · ${guard_script_host(plan)}",
+        other => {
+            let trimmed = args.trim()
+            if trimmed.is_empty() { other.clone() } else { "${other} · ${trimmed}" }
+        }
+    }
+}
+
+priv fn lead_last_arg(args: str) -> str {
+    let parts = args.split(" ")
+    let last = ""
+    for p in parts {
+        let t = p.trim()
+        if !t.is_empty() { last = t }
+    }
+    last
+}

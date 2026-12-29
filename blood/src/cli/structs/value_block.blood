@@ -1,0 +1,21 @@
+namespace terminal_jarvis.cli
+
+@derive(Eq, Show)
+pub struct CardRow {
+    pub label: str
+    pub value: str
+}
+
+@derive(Eq, Show)
+pub struct CardGroup {
+    pub heading: str
+    pub rows: Vec<CardRow>
+}
+
+pub fn card_row(label: str, value: str) -> CardRow {
+    CardRow { label: label.clone(), value: value.clone() }
+}
+
+pub fn card_group(heading: str, move rows: Vec<CardRow>) -> CardGroup {
+    CardGroup { heading: heading.clone(), rows }
+}

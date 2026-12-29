@@ -1,0 +1,59 @@
+namespace terminal_jarvis.converse
+
+@derive(Eq, Show)
+pub struct Live {
+    pub transcript: Transcript
+    pub turns_left: u64
+    pub next_is_a: bool
+    pub rendered: u64
+    pub allow_dangerous: bool
+}
+
+@derive(Eq, Show)
+pub enum Step {
+    Spoke,
+    Stopped { reason: str },
+}
+
+pub fn Live.new(a: str, b: str, topic: str, turns: u64) -> Live {
+    Live {
+        transcript: Transcript.new(a, b, topic),
+        turns_left: turns,
+        next_is_a: true,
+        rendered: 0u64,
+        allow_dangerous: false,
+    }
+}
+
+pub fn Live.speaker(l: Live) -> str {
+    if l.next_is_a { l.transcript.a.clone() } else { l.transcript.b.clone() }
+}
+
+pub fn Live.other(l: Live) -> str {
+    if l.next_is_a { l.transcript.b.clone() } else { l.transcript.a.clone() }
+}
+
+pub fn next_prompt(l: Live) -> str {
+    let spk = l.speaker()
+    let oth = l.other()
+    match l.transcript.last_of(oth) {
+        .Some(last) => reply_prompt(l.transcript.topic, spk, oth, last),
+        .None => seed_prompt(l.transcript.topic, spk),
+    }
+}
+
+pub fn apply_reply(mut l: Live, outcome: Result<str, str>) -> Step {
+    let spk = l.speaker()
+    l.turns_left = if l.turns_left > 0u64 { l.turns_left - 1u64 } else { 0u64 }
+    match outcome {
+        .Ok(reply) => {
+            l.transcript.push_turn(spk, clean(reply))
+            l.next_is_a = !l.next_is_a
+            .Spoke
+        }
+        .Err(failure) => {
+            l.turns_left = 0u64
+            .Stopped { reason: failure.clone() }
+        }
+    }
+}

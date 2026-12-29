@@ -1,0 +1,56 @@
+namespace terminal_jarvis.catalog
+
+pub fn load(root: str) -> Vec<terminal_jarvis.contracts.Harness> needs { std.sys.Fs, std.sys.Env } fails { terminal_jarvis.contracts.Error } {
+    if should_use_embedded(root) {
+        return load_embedded()?
+    }
+    let entries = try { std.sys.Fs.list(root)? } catch { e => fail terminal_jarvis.contracts.err("$e") }
+    let dirs: Vec<str> = Vec.new()
+    for entry in entries {
+        if entry.kind == .Dir {
+            dirs.push(std.path.join(root, entry.name))
+        }
+    }
+    dirs.sort()
+    let harnesses: Vec<terminal_jarvis.contracts.Harness> = Vec.new()
+    for dir in dirs {
+        harnesses.push(load_harness_dir(dir)?)
+    }
+    checked(move harnesses)?
+}
+
+priv fn should_use_embedded(root: str) -> bool needs { std.sys.Fs, std.sys.Env } {
+    !catalog_env_set() && embedded_for(root, terminal_jarvis.context.is_dir(root))
+}
+
+pub fn embedded_for(root: str, root_exists: bool) -> bool {
+    root == terminal_jarvis.context.EMBEDDED_CATALOG || (root == "harnesses" && !root_exists)
+}
+
+priv fn catalog_env_set() -> bool needs { std.sys.Env } {
+    match std.sys.Env.var(terminal_jarvis.context.ENV_CATALOG) {
+        .Some(v) => !v.is_empty(),
+        .None => false,
+    }
+}
+
+priv fn load_harness_dir(dir: str) -> terminal_jarvis.contracts.Harness needs { std.sys.Fs } fails { terminal_jarvis.contracts.Error } {
+    let meta = fields_from_file(std.path.join(dir, "index.toml"))?
+    let caps: Vec<terminal_jarvis.contracts.CapabilityPlan> = Vec.new()
+    for cap in terminal_jarvis.contracts.all_capabilities() {
+        let cap_path = std.path.join(std.path.join(dir, cap.as_str()), "index.toml")
+        let data = fields_from_file(cap_path)?
+        caps.push(build_capability(data, cap)?)
+    }
+    build_harness(meta, move caps)?
+}
+
+priv fn fields_from_file(path: str) -> Map<str, str> needs { std.sys.Fs } fails { terminal_jarvis.contracts.Error } {
+    let data = try {
+        std.sys.Fs.read_text(path)?
+    } catch {
+        std.sys.IoError { .. } => fail terminal_jarvis.contracts.err("cannot read ${path}"),
+        std.Malformed { .. } => fail terminal_jarvis.contracts.err("invalid UTF-8 in ${path}"),
+    }
+    parse_fields(data)?
+}

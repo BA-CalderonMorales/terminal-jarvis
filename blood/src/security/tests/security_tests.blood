@@ -1,0 +1,60 @@
+namespace terminal_jarvis.security
+
+test "windows pathext candidates order and extension skip" {
+    let win = candidates("opencode", true, ".COM;.EXE;.BAT;.CMD")
+    assert win.len() == 5u64
+    assert win[0u64] == "opencode.COM"
+    assert win[3u64] == "opencode.CMD"
+    assert win[4u64] == "opencode"
+
+    let def = candidates("tool", true, "")
+    assert def.len() == 5u64
+    assert def[0u64] == "tool.COM"
+
+    let with_ext = candidates("tool.exe", true, ".EXE;.CMD")
+    assert with_ext.len() == 1u64
+    assert with_ext[0u64] == "tool.exe"
+
+    let unix = candidates("opencode", false, ".EXE;.CMD")
+    assert unix.len() == 1u64
+    assert unix[0u64] == "opencode"
+}
+
+test "resolve_on_path finds direct executable file" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("tj-blood-sec")?
+        defer { let _ = try { dir.close()? } catch { std.sys.IoError { .. } => () } }
+        let script = std.path.join(dir.path(), "nonexec.sh")
+        std.sys.write_text(script, "#!/bin/sh\necho hi\n")?
+        assert !is_executable(script)
+        assert resolve_on_path(script).is_none()
+        if !std.os.windows() {
+            assert resolve_on_path("/bin/sh").is_some()
+        }
+    }
+}
+
+test "missing_env handles all env modes" {
+    provide { std.sys.Host } {
+        let h_none = terminal_jarvis.contracts.Harness {
+            name: "t", display: "T", description: "", binary: "t",
+            env_mode: .None, env: [], capabilities: [], sunset: .None,
+        }
+        assert missing_env(h_none).is_empty()
+
+        let h_opt = terminal_jarvis.contracts.Harness {
+            env_mode: .Optional, env: ["TJ_DEFINITELY_UNSET_ZZZ"], ..h_none.clone()
+        }
+        assert missing_env(h_opt).is_empty()
+
+        let h_any = terminal_jarvis.contracts.Harness {
+            env_mode: .Any, env: ["TJ_DEFINITELY_UNSET_ZZZ_1", "TJ_DEFINITELY_UNSET_ZZZ_2"], ..h_none.clone()
+        }
+        assert missing_env(h_any).len() == 2u64
+
+        let h_all = terminal_jarvis.contracts.Harness {
+            env_mode: .All, env: ["TJ_DEFINITELY_UNSET_ZZZ_1", "TJ_DEFINITELY_UNSET_ZZZ_2"], ..h_none.clone()
+        }
+        assert missing_env(h_all).len() == 2u64
+    }
+}

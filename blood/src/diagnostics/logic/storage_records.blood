@@ -1,0 +1,36 @@
+namespace terminal_jarvis.diagnostics
+
+pub fn storage_severity(code: Code) -> Severity {
+    match code {
+        .Ready => .Info,
+        .Missing | .Empty | .Stale | .Unknown => .Warning,
+        _ => .Error,
+    }
+}
+
+pub fn storage_path_record(key: str, path: str, kind: InspectKind, input: DiagnosticInput, redact: Redactor, stale: bool) -> Record needs { std.sys.Fs } {
+    let limit: Option<i64> = if stale { .Some(input.stale_after_ns) } else { .None }
+    let code = inspect_path(path, kind, input.now_ns, limit)
+    Record.new(key, code, storage_severity(code), redact.full(path))
+}
+
+pub fn storage_cache_record(input: DiagnosticInput, redact: Redactor) -> Record needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    let state = input.environment.state("TERMINAL_JARVIS_CACHE")
+    if state != .Present {
+        if terminal_jarvis.context.distribution_channel() != .Some("npm") {
+            return Record.new("state.cache", .Ready, .Info, "not-applicable")
+        }
+        return Record.new("state.cache", state.to_code(), .Warning, state.as_str())
+    }
+    let value = match input.environment.text("TERMINAL_JARVIS_CACHE") {
+        .Some(v) => v,
+        .None => return Record.new("state.cache", .Malformed, .Warning, "malformed"),
+    }
+    let code = inspect_writable(value, .Any, input.now_ns, .Some(input.stale_after_ns))
+    let rec = Record.new("state.cache", code, storage_severity(code), redact.full(value))
+    if code is .Stale | .Malformed | .PermissionDenied {
+        rec.with_action("refresh or remove the local wrapper cache")
+    } else {
+        rec
+    }
+}

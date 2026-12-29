@@ -1,0 +1,66 @@
+namespace terminal_jarvis.tui
+
+pub fn term_size() -> Size needs { std.sys.Env, std.sys.Tty } {
+    if std.sys.Env.var("TJ_DEBUG_SIZE") is .Some(explicit) {
+        let parts = explicit.split("x")
+        if parts.len() == 2u64 {
+            let cols_opt: Option<u64> = try { .Some(std.num.parse_u64(parts[0u64].trim())?) } catch { _ => .None }
+            let rows_opt: Option<u64> = try { .Some(std.num.parse_u64(parts[1u64].trim())?) } catch { _ => .None }
+            if cols_opt is .Some(c) && rows_opt is .Some(r) && c > 0u64 && r > 0u64 {
+                return Size { cols: c, rows: r }
+            }
+        }
+    }
+    let fd = std.os.from_raw(1i32)
+    let res: Option<Size> = try {
+        let ws = std.sys.Tty.winsize(fd)?
+        if ws.cols > 0u16 && ws.rows > 0u16 {
+            .Some(Size { cols: ws.cols.to_u64(), rows: ws.rows.to_u64() })
+        } else {
+            .None
+        }
+    } catch {
+        std.sys.IoError { .. } => .None,
+    }
+    let _ = std.os.into_raw(move fd)
+    res ?? Size { cols: 80u64, rows: 24u64 }
+}
+
+pub fn raw_enter() -> Option<std.sys.TtyMode> needs { std.sys.Tty } {
+    let fd = std.os.from_raw(0i32)
+    let res: Option<std.sys.TtyMode> = try {
+        .Some(std.sys.Tty.raw_mode(fd)?)
+    } catch {
+        std.sys.IoError { .. } => .None,
+    }
+    let _ = std.os.into_raw(move fd)
+    res
+}
+
+pub fn raw_leave(mode: std.sys.TtyMode) needs { std.sys.Tty } {
+    let fd = std.os.from_raw(0i32)
+    let _ = try { std.sys.Tty.restore(fd, mode)? } catch { std.sys.IoError { .. } => () }
+    let _ = std.os.into_raw(move fd)
+}
+
+pub fn write_stdout(text: str) needs { std.sys.Stdio } {
+    let _ = try { std.sys.Stdio.write_out(text)? } catch { std.sys.IoError { .. } => () }
+}
+
+pub fn alt_enter() needs { std.sys.Stdio } {
+    write_stdout("\x1b[?1049h\x1b[2J\x1b[H")
+}
+
+pub fn alt_leave() needs { std.sys.Stdio } {
+    write_stdout("\x1b[?1049l")
+}
+
+pub fn clear_screen() -> str {
+    "\x1b[2J\x1b[H"
+}
+
+pub fn ansi_enabled() -> bool needs { std.sys.Env, std.sys.Stdio } {
+    std.sys.Stdio.is_tty(1i32)
+        && std.sys.Env.var("NO_COLOR").is_none()
+        && std.sys.Env.var("TERM") != .Some("dumb")
+}

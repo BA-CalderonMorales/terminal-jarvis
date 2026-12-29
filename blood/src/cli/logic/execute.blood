@@ -1,0 +1,143 @@
+namespace terminal_jarvis.cli
+
+pub fn execute(parsed: Parsed, catalog_root: str, home: str, style: Style, term_w: u64) -> Response needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Process, std.sys.Stdio, std.sys.Tty, std.sys.Poll } fails { Failure } {
+    let action = parsed.action
+    let options = parsed.options
+    if action == .Help {
+        return response_text(0i32, help_text(style, term_w))
+    }
+    if action is .CommandHelp { command } {
+        return response_text(0i32, command_help_text(command))
+    }
+    if action is .Version { verbose } {
+        return response_text(0i32, version_text(style, verbose, catalog_root, home, term_w))
+    }
+    if action is .SelfUpdate { dry_run } {
+        let preview = self_update_preview(style, term_w)
+        self_update_intent_check(options, preview, std.sys.Stdio.is_tty(0i32))?
+        if dry_run {
+            return response_text(0i32, preview)
+        }
+        let (code, body) = self_update_run(style, false, term_w)?
+        return response_text(code, body)
+    }
+    let harnesses = try {
+        terminal_jarvis.catalog.load(catalog_root)?
+    } catch {
+        terminal_jarvis.contracts.Error { message } => fail catalog_load_error(catalog_root, message),
+    }
+    if action == .Tui {
+        let plain = options.output != .Rich
+        let (code, body) = try {
+            terminal_jarvis.tui.run(catalog_root, home, plain, harnesses)?
+        } catch {
+            terminal_jarvis.contracts.Error { message } => fail fail_unavailable("tui_unavailable", message, "run headless commands instead"),
+        }
+        return response_text(code, body)
+    }
+    if action == .Check {
+        let (stty, etty, color) = style.diagnostic_decisions()
+        let route = self_update_route_name()
+        let rt = terminal_jarvis.diagnostics.local_runtime_input(stty, etty, color, term_w, route)
+        let input = terminal_jarvis.diagnostics.local_diagnostic_input(catalog_root, home, .None, harnesses, rt)
+        let report = terminal_jarvis.diagnostics.collect(input)
+        let display = if options.verbose { report.clone() } else { report.concise() }
+        let doc = "${display.json()}\n"
+        let text = if options.verbose {
+            output_diagnostics(style, display, term_w)
+        } else {
+            output_diagnostics_summary(style, display, term_w)
+        }
+        return response_doc(report.exit_code(), text, doc)
+    }
+    if options.output == .Json {
+        if json_catalog_document(action, harnesses, home, style, term_w) is .Some(doc) {
+            return response_doc(0i32, "", doc)
+        }
+    }
+    let (code, body) = dispatch(action, options, harnesses, catalog_root, home, style, term_w)?
+    response_text(code, body)
+}
+
+priv fn action_name(action: Action) -> str {
+    match action {
+        .Help => "help",
+        .CommandHelp { command } => "help ${command}",
+        .List => "list",
+        .Graveyard => "graveyard",
+        .Check => "check",
+        .Tui => "tui",
+        .Current => "current",
+        .Version { .. } => "version",
+        .Use { .. } => "use",
+        .Show { .. } => "show",
+        .Plan { .. } => "plan",
+        .Run { .. } => "run",
+        .Direct { .. } => "direct",
+        .Install { .. } => "install",
+        .Uninstall { .. } => "uninstall",
+        .SelfUpdate { .. } => "selfupdate",
+        .Update { .. } => "update",
+        .Auth { .. } => "auth",
+        .Config { .. } => "config",
+        .Cache { .. } => "cache",
+        .Security { .. } => "security",
+        .Gate { .. } => "gate",
+        .Settings { .. } => "settings",
+        .Legacy { .. } => "legacy",
+    }
+}
+
+priv fn before_boundary(args: Vec<str>, flag: str) -> bool {
+    for w in args {
+        if w == "--" {
+            return false
+        }
+        if w == flag {
+            return true
+        }
+    }
+    false
+}
+
+pub fn run(args: Vec<str>, catalog_root: str, home: str) -> i32 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Process, std.sys.Stdio, std.sys.Tty, std.sys.Poll } {
+    let parsed = try {
+        parse_cli(args)?
+    } catch {
+        terminal_jarvis.contracts.Error { message } => {
+            if before_boundary(args, "--json") {
+                let _ = try { std.sys.Stdio.write_out(json_failure("parse", 2i32, "usage", message, "terminal-jarvis --help"))? } catch { std.sys.IoError { .. } => () }
+            } else {
+                let plain = before_boundary(args, "--plain")
+                let no_color = plain || before_boundary(args, "--no-color")
+                let st = style_from_env(plain, no_color)
+                let _ = try { std.sys.Stdio.write_err_bytes(st.error(message))? } catch { std.sys.IoError { .. } => () }
+            }
+            return 2i32
+        }
+    }
+    let command = action_name(parsed.action)
+    let mode = parsed.options.output
+    let plain = mode != .Rich
+    let style = style_from_env(plain, parsed.options.no_color || plain)
+    let term_w = terminal_width()
+    let resp = try {
+        execute(parsed, catalog_root, home, style, term_w)?
+    } catch {
+        failure => {
+            if mode == .Json {
+                let _ = try { std.sys.Stdio.write_out(json_failure(command, failure.exit_code, failure.code, failure.message, failure.next_action))? } catch { std.sys.IoError { .. } => () }
+            } else {
+                let _ = try { std.sys.Stdio.write_err_bytes(style.error(failure.rendered()))? } catch { std.sys.IoError { .. } => () }
+            }
+            return failure.exit_code
+        }
+    }
+    if mode == .Json {
+        let doc = resp.json ?? json_outcome(command, resp.exit_code, resp.body)
+        let _ = try { std.sys.Stdio.write_out(doc)? } catch { std.sys.IoError { .. } => () }
+    } else if !resp.body.is_empty() {
+        let _ = try { std.sys.Stdio.write_out(resp.body)? } catch { std.sys.IoError { .. } => () }
+    }
+    resp.exit_code
+}

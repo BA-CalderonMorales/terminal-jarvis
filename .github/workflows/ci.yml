@@ -86,10 +86,25 @@ jobs:
           command -v cargo-deny >/dev/null || cargo install cargo-deny --locked
           command -v cargo-llvm-cov >/dev/null || cargo install cargo-llvm-cov --locked
 
+      - name: Install Blood toolchain
+        run: |
+          set -eu
+          curl -fsSL https://blood-lang.org/install.sh | sh
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
       - name: Run branch verification
         run: scripts/bash/verify/index.sh verify
         env:
           TJ_REQUIRE_SECURITY_TOOLS: "1"
+
+      - name: Verify Blood rewrite
+        run: |
+          set -eu
+          python3 scripts/python/blood/index.py embed --check
+          python3 -m unittest discover -s scripts/python/blood/tests -p 'test_*.py'
+          (cd blood && blood check --all-errors && blood test && blood build --release -o terminal-jarvis-rel)
+          scripts/bash/verify/index.sh integration-hardening --binary blood/terminal-jarvis-rel --catalog harnesses
+          scripts/bash/verify/index.sh core-command-matrix --binary blood/terminal-jarvis-rel --catalog harnesses
 
   windows-verify:
     name: Windows Verify
@@ -150,7 +165,15 @@ jobs:
           key: cargo-package-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}-v1
           restore-keys: cargo-package-${{ runner.os }}-
 
+      - name: Install Blood toolchain
+        run: |
+          set -eu
+          curl -fsSL https://blood-lang.org/install.sh | sh
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
       - name: Build release package
+        env:
+          TJ_BACKEND: blood
         run: scripts/bash/release/index.sh package
 
       - uses: actions/upload-artifact@v7

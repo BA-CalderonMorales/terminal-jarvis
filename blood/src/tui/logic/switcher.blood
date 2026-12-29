@@ -1,0 +1,73 @@
+namespace terminal_jarvis.tui
+
+pub fn switcher_select(input: str, harnesses: Vec<terminal_jarvis.contracts.Harness>) -> Option<terminal_jarvis.cli.Action> {
+    let idx: u64 = try { std.num.parse_u64(input.trim())? } catch { _ => return .None }
+    if idx == 0u64 || idx > harnesses.len() {
+        return .None
+    }
+    .Some(.Use { harness: harnesses[idx - 1u64].name.clone() })
+}
+
+pub fn switcher_chip(h: terminal_jarvis.contracts.Harness, ready: Set<str>) -> str {
+    if h.sunset.is_some() {
+        "[sunset]"
+    } else if ready.contains(h.name) {
+        "[ready]"
+    } else {
+        "[install]"
+    }
+}
+
+pub fn switcher_matches(h: terminal_jarvis.contracts.Harness, needle: str) -> bool {
+    if needle.is_empty() {
+        return true
+    }
+    terminal_jarvis.context.ascii_lower(h.name).contains(needle)
+        || terminal_jarvis.context.ascii_lower(h.description).contains(needle)
+}
+
+pub fn switcher_pick(harnesses: Vec<terminal_jarvis.contracts.Harness>, active: Option<str>, ready: Set<str>, filter: Option<str>, inner: u64, palette: Palette) -> Vec<str> {
+    let needle = terminal_jarvis.context.ascii_lower((filter ?? "").trim())
+    let name_w: u64 = 0u64
+    let shown: Vec<(u64, terminal_jarvis.contracts.Harness)> = Vec.new()
+    let idx: u64 = 0u64
+    for h in harnesses {
+        idx = idx + 1u64
+        if switcher_matches(h, needle) {
+            if h.name.len() > name_w { name_w = h.name.len() }
+            shown.push((idx, h.clone()))
+        }
+    }
+    let chip_w: u64 = 9u64
+    let marker_w: u64 = if active.is_some() { 11u64 } else { 0u64 }
+    let fixed = 2u64 + 2u64 + name_w + 2u64 + chip_w + 2u64 + marker_w
+    let room: u64 = if inner > fixed && inner - fixed >= 12u64 { inner - fixed } else { 0u64 }
+    let lines: Vec<str> = Vec.new()
+    for pair in shown {
+        let pos = pair.0
+        let h = pair.1
+        let chip_raw = switcher_chip(h, ready)
+        let chip_padded = terminal_jarvis.cli.pad_right(chip_raw, chip_w)
+        let chip = if chip_raw == "[ready]" {
+            paint(palette, .Ok, chip_padded)
+        } else if chip_raw == "[sunset]" {
+            paint(palette, .Warn, chip_padded)
+        } else {
+            paint(palette, .Dim, chip_padded)
+        }
+        let pos_s = if pos < 10u64 { " ${pos}" } else { "${pos}" }
+        let name_s = terminal_jarvis.cli.pad_right(h.name, name_w)
+        let desc = if room > 0u64 { "  ${clip_line(h.description, room)}" } else { "" }
+        let mark = if active == .Some(h.name.clone()) { "  (current)" } else { "" }
+        lines.push("${pos_s}  ${name_s}  ${chip}${desc}${mark}")
+    }
+    let tip = if filter.is_none() {
+        paint(palette, .Dim, "pick a number to switch agents · list <text> filters · home resets")
+    } else if shown.is_empty() {
+        paint(palette, .Warn, "no harness matches \"${needle}\" · list shows all ${harnesses.len()}")
+    } else {
+        paint(palette, .Dim, "${shown.len()} of ${harnesses.len()} tools match \"${needle}\" · numbers are stable picker positions")
+    }
+    lines.push(tip)
+    lines
+}

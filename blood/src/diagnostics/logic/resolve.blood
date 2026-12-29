@@ -1,0 +1,64 @@
+namespace terminal_jarvis.diagnostics
+
+pub struct Resolution {
+    pub code: Code
+    pub path: Option<str>
+    pub paths: Vec<str>
+    pub matches: u64
+}
+
+pub fn resolve_direct(path: str) -> Resolution needs { std.sys.Fs } {
+    let st = try {
+        std.sys.Fs.stat(path)?
+    } catch {
+        e => return Resolution { code: io_code(e), path: .None, paths: Vec.new(), matches: 0u64 },
+    }
+    if st.kind != .File {
+        return Resolution { code: .Malformed, path: .None, paths: Vec.new(), matches: 0u64 }
+    }
+    if !std.os.windows() && (st.mode & 0o111u16) == 0u16 {
+        return Resolution { code: .PermissionDenied, path: .None, paths: Vec.new(), matches: 0u64 }
+    }
+    Resolution { code: .Ready, path: .Some(path.clone()), paths: [path.clone()], matches: 1u64 }
+}
+
+pub fn resolve_binary(name: str, input: DiagnosticInput) -> Resolution needs { std.sys.Fs } {
+    let index = DirIndex.from_paths(input.environment.paths())
+    resolve_binary_with(name, input, index)
+}
+
+pub fn resolve_binary_with(name: str, input: DiagnosticInput, index: DirIndex) -> Resolution needs { std.sys.Fs } {
+    if name.contains("/") || name.contains("\\") {
+        return resolve_direct(name)
+    }
+    let cands = resolve_candidates(name, input)
+    let found = index.locate(cands)
+    if found.is_empty() {
+        return Resolution { code: .Missing, path: .None, paths: Vec.new(), matches: 0u64 }
+    }
+    let runnable: Vec<str> = Vec.new()
+    let seen_real: Set<str> = Set.new()
+    for p in found {
+        if resolve_direct(p).code == .Ready {
+            let real = try { std.sys.Fs.resolve(p)? } catch { std.sys.IoError { .. } => p.clone() }
+            if seen_real.insert(real) {
+                runnable.push(p.clone())
+            }
+        }
+    }
+    if runnable.is_empty() {
+        return Resolution { code: .PermissionDenied, path: .Some(found[0u64].clone()), paths: found, matches: 0u64 }
+    }
+    let code: Code = if runnable.len() > 1u64 { .Conflicting } else { .Ready }
+    let first = runnable[0u64].clone()
+    let count = runnable.len()
+    Resolution { code, path: .Some(first), paths: runnable, matches: count }
+}
+
+priv fn resolve_candidates(name: str, input: DiagnosticInput) -> Vec<str> {
+    if input.platform.os != "windows" {
+        return [name.clone()]
+    }
+    let extensions = input.environment.text("PATHEXT") ?? ".COM;.EXE;.BAT;.CMD"
+    terminal_jarvis.security.candidates(name, true, extensions)
+}

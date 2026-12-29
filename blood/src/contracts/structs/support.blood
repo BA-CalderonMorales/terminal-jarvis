@@ -1,0 +1,64 @@
+namespace terminal_jarvis.contracts
+
+@derive(Copy, Eq, Ord, Hash, Show)
+pub enum SupportState {
+    Verified,
+    Expected,
+    Manual,
+    Stub,
+    Unsupported,
+    Disabled,
+    Unknown,
+}
+
+pub fn SupportState.as_str(s: SupportState) -> str {
+    match s {
+        .Verified => "verified",
+        .Expected => "expected",
+        .Manual => "manual",
+        .Stub => "stub",
+        .Unsupported => "unsupported",
+        .Disabled => "disabled",
+        .Unknown => "unknown",
+    }
+}
+
+pub fn SupportState.parse(value: str) -> SupportState fails { Error } {
+    match value {
+        "verified" => .Verified,
+        "expected" => .Expected,
+        "manual" => .Manual,
+        "stub" => .Stub,
+        "unsupported" => .Unsupported,
+        "disabled" => .Disabled,
+        "unknown" => .Unknown,
+        other => fail err("unknown support state '${other}'"),
+    }
+}
+
+@derive(Copy, Eq, Ord, Hash, Show)
+pub enum EvidenceMode {
+    Deterministic,
+    DisposableReal,
+    Manual,
+    Unsupported,
+}
+
+pub fn EvidenceMode.as_str(e: EvidenceMode) -> str {
+    match e {
+        .Deterministic => "deterministic",
+        .DisposableReal => "disposable-real",
+        .Manual => "manual",
+        .Unsupported => "unsupported",
+    }
+}
+
+pub fn EvidenceMode.parse(value: str) -> EvidenceMode fails { Error } {
+    match value {
+        "deterministic" => .Deterministic,
+        "disposable-real" => .DisposableReal,
+        "manual" => .Manual,
+        "unsupported" => .Unsupported,
+        other => fail err("unknown evidence mode '${other}'"),
+    }
+}

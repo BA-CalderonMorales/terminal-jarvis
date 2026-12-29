@@ -1,0 +1,98 @@
+namespace terminal_jarvis.context
+
+pub fn platform_id() -> Option<str> needs { std.sys.Env } {
+    let os_name = match std.os.target() {
+        .Linux => "linux",
+        .MacOs => "macos",
+        .Windows => "windows",
+        .Wasm => "wasm",
+    }
+    let arch_name = match std.os.host_arch() {
+        .Some(.X86_64) => "x86_64",
+        .Some(.Aarch64) => "aarch64",
+        .None => "unknown",
+    }
+    platform_id_for(os_name, arch_name, platform_libc())
+}
+
+pub fn platform_id_for(os_name: str, arch_name: str, libc_name: str) -> Option<str> {
+    match (os_name, arch_name, libc_name) {
+        ("linux", "x86_64", "gnu") => .Some("linux-x64-gnu"),
+        ("linux", "aarch64", "gnu") => .Some("linux-arm64-gnu"),
+        ("macos", "x86_64", _) => .Some("macos-x64"),
+        ("macos", "aarch64", _) => .Some("macos-arm64"),
+        ("windows", "x86_64", _) => .Some("windows-x64-msvc"),
+        _ => .None,
+    }
+}
+
+pub fn platform_libc() -> str {
+    if std.os.linux() {
+        "gnu"
+    } else {
+        "n/a"
+    }
+}
+
+priv fn path_basename(raw: str) -> str {
+    let normalized = raw.replace("\\", "/")
+    let trimmed = normalized
+    loop {
+        if trimmed.len() <= 1u64 || !trimmed.ends_with("/") {
+            break
+        }
+        trimmed = trimmed[0..(trimmed.len() - 1u64)].clone()
+    }
+    let parts = trimmed.split("/")
+    if parts.is_empty() {
+        return "unknown"
+    }
+    let last = parts[parts.len() - 1u64]
+    if last.is_empty() {
+        "unknown"
+    } else {
+        last.clone()
+    }
+}
+
+pub fn platform_shell() -> str needs { std.sys.Env } {
+    let key = if std.os.windows() { "COMSPEC" } else { "SHELL" }
+    match std.sys.Env.var(key) {
+        .Some(v) if !v.trim().is_empty() => path_basename(v),
+        _ => "unknown",
+    }
+}
+
+pub fn platform_wsl() -> str needs { std.sys.Fs } {
+    if !std.os.linux() {
+        return "no"
+    }
+    let release = try { std.sys.Fs.read_text("/proc/sys/kernel/osrelease")? } catch { _ => "" }
+    let lower = ascii_lower(release)
+    if lower.contains("microsoft-standard-wsl2") {
+        "wsl2"
+    } else if lower.contains("microsoft") {
+        "wsl1-or-unknown"
+    } else {
+        "no"
+    }
+}
+
+pub fn ascii_lower(input: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(input.len())
+    let i: u64 = 0u64
+    let n = input.len()
+    loop {
+        if i >= n {
+            break
+        }
+        let b = input.byte(i)
+        if b >= 65u8 && b <= 90u8 {
+            out.push_byte(b + 32u8)
+        } else {
+            out.push_byte(b)
+        }
+        i = i + 1u64
+    }
+    try { out.to_str()? } catch { _ => input.clone() }
+}

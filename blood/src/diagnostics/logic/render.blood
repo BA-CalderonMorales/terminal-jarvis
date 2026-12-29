@@ -1,0 +1,138 @@
+namespace terminal_jarvis.diagnostics
+
+pub fn Report.exit_code(r: Report) -> i32 {
+    if r.ok { 0i32 } else { 4i32 }
+}
+
+pub fn Report.plain(r: Report) -> str {
+    let out = ""
+    for rec in r.records {
+        out.push(tsv_field(rec.key))
+        out.push("\t")
+        out.push(rec.code.as_str())
+        out.push("\t")
+        out.push(rec.severity.as_str())
+        out.push("\t")
+        out.push(tsv_field(rec.value))
+        out.push("\t")
+        out.push(tsv_field(rec.action ?? ""))
+        out.push("\n")
+    }
+    out
+}
+
+priv fn tsv_field(value: str) -> str {
+    let out = ""
+    for c in value.chars() {
+        if c == 92u32 {
+            out.push("\\\\")
+        } else if c == 9u32 {
+            out.push("\\t")
+        } else if c == 10u32 {
+            out.push("\\n")
+        } else if c == 13u32 {
+            out.push("\\r")
+        } else if c < 32u32 || c == 127u32 || (c >= 128u32 && c <= 159u32) {
+            out.push("?")
+        } else {
+            out.push(clean_char(c))
+        }
+    }
+    out
+}
+
+priv fn clean_char(c: u32) -> str {
+    let b = std.bytes.Bytes.new()
+    if c < 128u32 {
+        b.push_byte(c.to_u8())
+    } else if c <= 0x7FFu32 {
+        b.push_byte((0xC0u32 | (c >> 6u32)).to_u8())
+        b.push_byte((0x80u32 | (c & 0x3Fu32)).to_u8())
+    } else if c <= 0xFFFFu32 {
+        b.push_byte((0xE0u32 | (c >> 12u32)).to_u8())
+        b.push_byte((0x80u32 | ((c >> 6u32) & 0x3Fu32)).to_u8())
+        b.push_byte((0x80u32 | (c & 0x3Fu32)).to_u8())
+    } else {
+        b.push_byte((0xF0u32 | (c >> 18u32)).to_u8())
+        b.push_byte((0x80u32 | ((c >> 12u32) & 0x3Fu32)).to_u8())
+        b.push_byte((0x80u32 | ((c >> 6u32) & 0x3Fu32)).to_u8())
+        b.push_byte((0x80u32 | (c & 0x3Fu32)).to_u8())
+    }
+    try { b.to_str()? } catch { std.Malformed { .. } => "?" }
+}
+
+pub fn json_quote(value: str) -> str {
+    let out = "\""
+    for c in value.chars() {
+        if c == 34u32 {
+            out.push("\\\"")
+        } else if c == 92u32 {
+            out.push("\\\\")
+        } else if c == 10u32 {
+            out.push("\\n")
+        } else if c == 13u32 {
+            out.push("\\r")
+        } else if c == 9u32 {
+            out.push("\\t")
+        } else if c < 32u32 {
+            out.push(hex_u4(c))
+        } else {
+            out.push(clean_char(c))
+        }
+    }
+    out.push("\"")
+    out
+}
+
+priv fn hex_u4(c: u32) -> str {
+    let digits = "0123456789abcdef"
+    let d0 = (c >> 12u32) & 0xFu32
+    let d1 = (c >> 8u32) & 0xFu32
+    let d2 = (c >> 4u32) & 0xFu32
+    let d3 = c & 0xFu32
+    let out = "\\u"
+    let b = std.bytes.Bytes.new()
+    b.push_byte(digits.byte(d0.to_u64()))
+    b.push_byte(digits.byte(d1.to_u64()))
+    b.push_byte(digits.byte(d2.to_u64()))
+    b.push_byte(digits.byte(d3.to_u64()))
+    let hex = try { b.to_str()? } catch { std.Malformed { .. } => "0000" }
+    out.push(hex)
+    out
+}
+
+pub fn Report.json_data(r: Report) -> str {
+    let items: Vec<str> = Vec.new()
+    for rec in r.records {
+        let action = match rec.action {
+            .Some(a) => json_quote(a),
+            .None => "null",
+        }
+        items.push("{\"key\":${json_quote(rec.key)},\"code\":\"${rec.code.as_str()}\",\"severity\":\"${rec.severity.as_str()}\",\"value\":${json_quote(rec.value)},\"action\":${action}}")
+    }
+    "{\"ready_harnesses\":${r.ready_harnesses},\"diagnostics\":[${std.text.join(items, ",")}]}"
+}
+
+pub fn Report.json(r: Report) -> str {
+    let ok_s = if r.ok { "true" } else { "false" }
+    let err_s = if r.ok {
+        "null"
+    } else {
+        "{\"code\":\"readiness-failed\",\"message\":\"diagnostics require remediation\"}"
+    }
+    "{\"schema_version\":1,\"command\":\"check\",\"ok\":${ok_s},\"exit_code\":${r.exit_code()},\"data\":${r.json_data()},\"error\":${err_s}}"
+}
+
+pub fn Report.concise(r: Report) -> Report {
+    let kept: Vec<Record> = Vec.new()
+    for rec in r.records {
+        let keep = !rec.key.starts_with("harness.")
+            || rec.key == "harness.active"
+            || rec.key.ends_with(".readiness")
+            || rec.severity != .Info
+        if keep {
+            kept.push(rec.clone())
+        }
+    }
+    Report { records: kept, ready_harnesses: r.ready_harnesses, ok: r.ok }
+}

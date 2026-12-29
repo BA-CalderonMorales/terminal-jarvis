@@ -1,0 +1,5 @@
+Package {
+    name: "terminal_jarvis"
+    version: "0.1.27"
+    entry: "terminal_jarvis.main"
+}

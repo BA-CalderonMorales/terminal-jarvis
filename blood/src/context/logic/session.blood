@@ -1,0 +1,115 @@
+namespace terminal_jarvis.context
+
+pub fn is_dir(path: str) -> bool needs { std.sys.Fs } {
+    let st = try { std.sys.Fs.stat(path)? } catch { _ => return false }
+    st.kind == .Dir
+}
+
+pub fn default_home() -> str needs { std.sys.Env } {
+    if std.sys.Env.var(ENV_HOME) is .Some(v) {
+        if !v.is_empty() {
+            return v.clone()
+        }
+    }
+    std.path.join(config_home(), "terminal-jarvis")
+}
+
+priv fn config_home() -> str needs { std.sys.Env } {
+    if std.sys.Env.var(ENV_XDG_CONFIG_HOME) is .Some(v) {
+        if !v.is_empty() {
+            return v.clone()
+        }
+    }
+    if std.sys.Env.var("HOME") is .Some(h) {
+        if !h.is_empty() {
+            return std.path.join(h, ".config")
+        }
+    }
+    ".config"
+}
+
+priv fn exe_candidates(subdir: str) -> Vec<str> needs { std.sys.Process, std.sys.Fs, std.sys.Env } {
+    let out: Vec<str> = Vec.new()
+    if current_exe_path() is .Some(exe) {
+        let bin = try { std.path.parent(exe)? } catch { std.NotFound { .. } => "" }
+        if !bin.is_empty() {
+            out.push(std.path.join(bin, subdir))
+            let root = try { std.path.parent(bin)? } catch { std.NotFound { .. } => "" }
+            if !root.is_empty() {
+                out.push(std.path.join(root, subdir))
+                out.push(std.path.join(root, "share/terminal-jarvis/${subdir}"))
+            }
+        }
+    }
+    out
+}
+
+pub fn catalog_root() -> str needs { std.sys.Process, std.sys.Fs, std.sys.Env } {
+    if std.sys.Env.var(ENV_CATALOG) is .Some(v) {
+        if !v.is_empty() {
+            return v.clone()
+        }
+    }
+    for cand in exe_candidates("harnesses") {
+        if is_dir(cand) {
+            return cand.clone()
+        }
+    }
+    EMBEDDED_CATALOG
+}
+
+pub fn gates_root() -> str needs { std.sys.Process, std.sys.Fs, std.sys.Env } {
+    if std.sys.Env.var(ENV_GATES) is .Some(v) {
+        if !v.is_empty() {
+            return v.clone()
+        }
+    }
+    for cand in exe_candidates("gates") {
+        if is_dir(cand) {
+            return cand.clone()
+        }
+    }
+    EMBEDDED_GATES
+}
+
+pub fn flags_root() -> str needs { std.sys.Env } {
+    if std.sys.Env.var(ENV_FLAGS) is .Some(v) {
+        if !v.is_empty() {
+            return v.clone()
+        }
+    }
+    EMBEDDED_FLAGS
+}
+
+pub fn save_session(home: str, harness: str) needs { std.sys.Fs } fails { terminal_jarvis.contracts.Error } {
+    if harness.contains("\"") || harness.contains("\n") {
+        fail terminal_jarvis.contracts.err("unsafe harness name")
+    }
+    write_atomic(std.path.join(home, "session.toml"), "active_harness = \"${harness}\"\n")?
+}
+
+pub fn load_session(home: str) -> Option<Session> needs { std.sys.Fs, std.sys.Stdio } fails { terminal_jarvis.contracts.Error } {
+    let path = std.path.join(home, "session.toml")
+    let exists = try { std.sys.Fs.exists(path)? } catch { _ => false }
+    if !exists {
+        return .None
+    }
+    let data = try {
+        std.sys.Fs.read_text(path)?
+    } catch {
+        std.sys.IoError { .. } => fail terminal_jarvis.contracts.err("cannot read ${path}"),
+        std.Malformed { .. } => fail terminal_jarvis.contracts.err("invalid UTF-8 in ${path}"),
+    }
+    let parsed = try {
+        parse_session(data)?
+    } catch {
+        _ => {
+            std.sys.Stdio.eprintln("warning: session.toml could not be parsed; using defaults")
+            return .None
+        }
+    }
+    match parsed {
+        .Some(active_harness) => .Some(Session { active_harness }),
+        .None => .None,
+    }
+}

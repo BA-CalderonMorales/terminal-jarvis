@@ -1,0 +1,19 @@
+namespace terminal_jarvis.contracts
+
+@derive(Copy, Eq, Show)
+pub enum EnvMode {
+    None,
+    Optional,
+    Any,
+    All,
+}
+
+pub fn EnvMode.parse(value: str) -> EnvMode fails { Error } {
+    match value {
+        "none" => .None,
+        "optional" => .Optional,
+        "any" => .Any,
+        "all" => .All,
+        other => fail err("unknown env mode '${other}'"),
+    }
+}

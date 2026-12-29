@@ -1,0 +1,302 @@
+namespace terminal_jarvis.cli
+
+pub fn output_list(style: Style, harnesses: Vec<terminal_jarvis.contracts.Harness>, today: str, term_w: u64) -> str needs { std.sys.Env, std.sys.Fs } {
+    if style.plain {
+        let out = ""
+        for h in harnesses {
+            out.push("${h.name} support=${truth_support_summary(h)} status=${truth_status(h, today)} - ${h.description}\n")
+        }
+        return out
+    }
+    let ready: u64 = 0u64
+    let rows: Vec<Vec<str>> = Vec.new()
+    for h in harnesses {
+        let raw = truth_status(h, today)
+        let is_ready = h.sunset.is_none()
+            && terminal_jarvis.diagnostics.has_executable_support(h)
+            && terminal_jarvis.security.command_on_path(h.binary)
+        if is_ready {
+            ready = ready + 1u64
+        }
+        let status = match raw {
+            "retiring" => style.warning("retiring"),
+            "retired" => style.dim("retired"),
+            _ if is_ready => style.success("ready"),
+            other => other.clone(),
+        }
+        rows.push([h.name.clone(), status, h.description.clone()])
+    }
+    let tbl = table_render(style, "Available Harnesses", ["NAME", "STATUS", "DESCRIPTION"], rows, term_w)
+    let retired: u64 = 0u64
+    let retiring: u64 = 0u64
+    for h in harnesses {
+        match h.retirement_adjective(today) {
+            .Some("retired") => retired = retired + 1u64,
+            .Some("retiring") => retiring = retiring + 1u64,
+            _ => {}
+        }
+    }
+    let base = "${harnesses.len()} harnesses · ${retired} retired · ${retiring} retiring"
+    let full = "${base} · ${ready} ready"
+    let line = if cells_of(full) <= term_w { full } else { base }
+    "${tbl}${line}\n"
+}
+
+pub fn output_graveyard(style: Style, harnesses: Vec<terminal_jarvis.contracts.Harness>, today: str, term_w: u64) -> str needs { std.sys.Env, std.sys.Fs } {
+    let shown: Vec<terminal_jarvis.contracts.Harness> = Vec.new()
+    for h in harnesses {
+        if h.sunset.is_some() {
+            shown.push(h.clone())
+        }
+    }
+    if style.plain {
+        let out = ""
+        for h in shown {
+            if h.sunset is .Some(s) {
+                let st = if s.state(today) == .Done { "retired" } else { "scheduled" }
+                let bin_s = graveyard_binary_state(h)
+                out.push("${h.name} state=${st} retired=${s.at} replaced_by=${s.successor()} binary=${bin_s} note=${s.note}\n")
+            }
+        }
+        return out
+    }
+    if shown.is_empty() {
+        return "${style.success("No retired harnesses: every catalog harness is maintained.")}\n"
+    }
+    let scheduled: u64 = 0u64
+    for h in shown {
+        if h.sunset is .Some(s) {
+            if s.state(today) == .Scheduled {
+                scheduled = scheduled + 1u64
+            }
+        }
+    }
+    let retired_n = shown.len() - scheduled
+    let tail = if retired_n == 0u64 {
+        "${scheduled} retiring"
+    } else if scheduled == 0u64 {
+        "${retired_n} retired"
+    } else {
+        "${retired_n} retired · ${scheduled} retiring"
+    }
+    let lines: Vec<str> = [style.heading("Graveyard · ${tail} of ${harnesses.len()}")]
+    for h in shown {
+        if h.sunset is .Some(s) {
+            let date_lbl = if s.state(today) == .Done { "retired" } else { "retires" }
+            lines.push("")
+            lines.push("${h.display} (${h.name})")
+            for ln in fields_section("", s.note, term_w) { lines.push(ln.clone()) }
+            let grp: Vec<CardGroup> = [card_group("the retirement", [
+                card_row(date_lbl, s.at.clone()),
+                card_row("replaced by", s.successor()),
+                card_row("binary", graveyard_binary_state(h)),
+            ])]
+            for ln in render_card(grp, term_w) { lines.push(ln.clone()) }
+        }
+    }
+    "${std.text.join(lines, "\n")}\n"
+}
+
+priv fn graveyard_binary_state(h: terminal_jarvis.contracts.Harness) -> str needs { std.sys.Env, std.sys.Fs } {
+    if terminal_jarvis.security.command_on_path(h.binary) {
+        "still on PATH; uninstall removes it"
+    } else {
+        "not installed"
+    }
+}
+
+priv fn show_support_rows(h: terminal_jarvis.contracts.Harness) -> Vec<CardRow> {
+    let order: Vec<terminal_jarvis.contracts.SupportState> = [
+        .Verified, .Expected, .Manual, .Stub, .Unsupported, .Unknown, .Disabled,
+    ]
+    let rows: Vec<CardRow> = Vec.new()
+    for state in order {
+        let count: u64 = 0u64
+        for p in h.capabilities {
+            if p.support == state { count = count + 1u64 }
+        }
+        if count > 0u64 {
+            rows.push(card_row(state.as_str(), "${count}"))
+        }
+    }
+    rows
+}
+
+priv fn show_capability_rows(h: terminal_jarvis.contracts.Harness) -> Vec<CardRow> {
+    let rows: Vec<CardRow> = Vec.new()
+    for p in h.capabilities {
+        rows.push(card_row(p.capability.as_str(), "[${p.support.as_str()}] ${p.summary}"))
+    }
+    rows
+}
+
+pub fn output_show(style: Style, h: terminal_jarvis.contracts.Harness, term_w: u64) -> str needs { std.sys.Clock } {
+    if style.plain {
+        let out = "${h.display} (${h.name})\n${h.description}\nbinary: ${h.binary}\nsetup: ${h.setup_hint()}\nsupport: ${truth_support_summary(h)}\n"
+        if h.sunset is .Some(s) {
+            out.push("retirement: ${s.verb(terminal_jarvis.catalog.today_utc())} ${s.at} · replaced by ${s.successor()}\n")
+        }
+        for p in h.capabilities {
+            out.push(truth_plain_capability(p))
+        }
+        return out
+    }
+    let lines: Vec<str> = ["${h.display} (${h.name})"]
+    for ln in fields_section("", h.description, term_w) { lines.push(ln.clone()) }
+    lines.push("")
+    let facts: Vec<CardRow> = [
+        card_row("binary", h.binary.clone()),
+        card_row("setup", h.setup_hint()),
+    ]
+    if h.sunset is .Some(s) {
+        let today = terminal_jarvis.catalog.today_utc()
+        facts.push(card_row("retirement", "${s.verb(today)} ${s.at} · replaced by ${s.successor()}"))
+    }
+    let groups: Vec<CardGroup> = [
+        card_group("the facts", facts),
+        card_group("the support", show_support_rows(h)),
+        card_group("what it can do", show_capability_rows(h)),
+    ]
+    for ln in render_card(groups, term_w) { lines.push(ln.clone()) }
+    std.text.join(lines, "\n")
+}
+
+pub fn output_plan(style: Style, h: terminal_jarvis.contracts.Harness, capability: terminal_jarvis.contracts.Capability, today: str, term_w: u64) -> str needs { std.sys.Clock } {
+    let empty: Vec<str> = Vec.new()
+    output_plan_with_extra(style, h, capability, empty, today, term_w)
+}
+
+pub fn output_plan_with_extra(style: Style, h: terminal_jarvis.contracts.Harness, capability: terminal_jarvis.contracts.Capability, extra: Vec<str>, today: str, term_w: u64) -> str needs { std.sys.Clock } {
+    let p = match h.plan(capability) {
+        .Some(pl) => pl,
+        .None => return "${h.name}:${capability.as_str()} is not defined\n",
+    }
+    let args = p.command.args.clone()
+    for a in extra { args.push(a.clone()) }
+    let cmd = terminal_jarvis.contracts.CommandPlan { command: p.command.command.clone(), args }
+    let intent = match p.effect {
+        .ReadOnly => "none",
+        .StateChanging => "--no-input --confirm=${p.capability.as_str()}:${h.name}",
+        .Dangerous => "--allow-dangerous --no-input --confirm=${p.capability.as_str()}:${h.name}",
+    }
+    let ret_line: Option<str> = match h.sunset {
+        .Some(s) => {
+            let line = "${s.verb(today)} ${s.at}"
+            if s.replaced_by is .Some(succ) {
+                line.push(" · replaced by ${succ}")
+            }
+            .Some(line)
+        }
+        .None => .None,
+    }
+    if style.plain {
+        let ret_s = match ret_line {
+            .Some(l) => "retirement: ${l}\n",
+            .None => "",
+        }
+        return "${h.name}:${p.capability.as_str()}\nsummary: ${p.summary}\nsupport: ${p.support.as_str()}\nevidence: ${p.evidence.as_str()}\neffect: ${truth_effect(p)}\nplatforms: ${truth_platforms(p)}\nexecutable: ${p.executable}\nsource: ${p.source}\nverified_at: ${truth_freshness(p)}\ncommand: ${cmd.render()}\n${ret_s}env: ${h.setup_hint()}\nintent: ${intent}\n"
+    }
+    let run_rows: Vec<CardRow> = [card_row("command", cmd.render())]
+    if ret_line is .Some(l) {
+        run_rows.push(card_row("retirement", l))
+    }
+    run_rows.push(card_row("environment", h.setup_hint()))
+    run_rows.push(card_row("intent", intent))
+    let groups: Vec<CardGroup> = [
+        card_group("the facts", [
+            card_row("summary", p.summary.clone()),
+            card_row("support", p.support.as_str()),
+            card_row("evidence", p.evidence.as_str()),
+            card_row("effect", truth_effect(p)),
+            card_row("platforms", truth_platforms(p)),
+            card_row("executable", p.executable.clone()),
+            card_row("source", p.source.clone()),
+            card_row("verified", truth_freshness(p)),
+        ]),
+        card_group("the command", run_rows),
+    ]
+    let lines: Vec<str> = ["Plan: ${h.name} ${p.capability.as_str()}"]
+    for ln in render_card(groups, term_w) { lines.push(ln.clone()) }
+    std.text.join(lines, "\n")
+}
+
+pub fn output_current(style: Style, active: Option<str>, term_w: u64) -> str {
+    let val = active.clone() ?? "none"
+    if style.plain {
+        "active harness = ${val}\n"
+    } else {
+        table_fields(style, "Current Selection", [("ACTIVE HARNESS", val)], term_w)
+    }
+}
+
+pub fn output_selected(style: Style, name: str, term_w: u64) -> str {
+    if style.plain {
+        "active harness = ${name}\n"
+    } else {
+        table_fields(style, "Selection Updated", [("ACTIVE HARNESS", name.clone())], term_w)
+    }
+}
+
+pub fn output_checks(style: Style, harnesses: Vec<terminal_jarvis.contracts.Harness>, term_w: u64) -> str needs { std.sys.Env, std.sys.Fs } {
+    if style.plain {
+        let out = ""
+        for h in harnesses {
+            let bin = if terminal_jarvis.security.command_on_path(h.binary) { "found" } else { "missing" }
+            let env_s = env_status(h, terminal_jarvis.security.missing_env(h))
+            out.push("${h.name} binary=${bin} env=${env_s}\n")
+        }
+        return out
+    }
+    let rows: Vec<Vec<str>> = Vec.new()
+    for h in harnesses {
+        let bin = if terminal_jarvis.security.command_on_path(h.binary) { "found" } else { "missing" }
+        let env_s = env_status(h, terminal_jarvis.security.missing_env(h))
+        rows.push([h.name.clone(), bin, env_s])
+    }
+    table_render(style, "Harness Readiness", ["HARNESS", "BINARY", "ENVIRONMENT"], rows, term_w)
+}
+
+priv fn env_status(h: terminal_jarvis.contracts.Harness, missing: Vec<str>) -> str {
+    if missing.is_empty() {
+        return "ready"
+    }
+    match h.env_mode {
+        .Any => "missing one of ${std.text.join(missing, ", ")}",
+        .All => "missing ${std.text.join(missing, ", ")}",
+        .None | .Optional => "ready",
+    }
+}
+
+pub fn output_security_summary(style: Style, mode: str, harnesses: Vec<terminal_jarvis.contracts.Harness>, term_w: u64) -> str needs { std.sys.Env, std.sys.Fs } {
+    let ready: u64 = 0u64
+    for h in harnesses {
+        if terminal_jarvis.security.command_on_path(h.binary) && terminal_jarvis.security.missing_env(h).is_empty() {
+            ready = ready + 1u64
+        }
+    }
+    let title = if mode == "status" { "Security Status" } else { "Security Audit" }
+    "${output_checks(style, harnesses, term_w)}\n${table_fields(style, title, [("READY", "${ready}/${harnesses.len()} harnesses")], term_w)}"
+}
+
+pub fn output_diagnostics(style: Style, report: terminal_jarvis.diagnostics.Report, term_w: u64) -> str {
+    if style.plain {
+        return report.plain()
+    }
+    let rows: Vec<Vec<str>> = Vec.new()
+    for r in report.records {
+        let sev = match r.severity {
+            .Info => r.severity.as_str(),
+            .Warning => style.warning(r.severity.as_str()),
+            .Error => style.error(r.severity.as_str()).trim(),
+        }
+        rows.push([r.key.clone(), r.code.as_str().clone(), sev, r.value.clone(), (r.action.clone() ?? "")])
+    }
+    table_render(style, "Diagnostics", ["KEY", "CODE", "SEVERITY", "VALUE", "ACTION"], rows, term_w)
+}
+
+pub fn output_diagnostics_summary(style: Style, report: terminal_jarvis.diagnostics.Report, term_w: u64) -> str {
+    if style.plain {
+        return report.plain()
+    }
+    output_diagnostics(style, report, term_w)
+}

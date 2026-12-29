@@ -1,0 +1,55 @@
+namespace terminal_jarvis.diagnostics
+
+pub fn collect_program(input: DiagnosticInput, redact: Redactor) -> (Record, Record, bool) needs { std.sys.Fs } {
+    let current = match input.executable {
+        .Some(p) => p,
+        .None => return (
+            Record.new("tj.executable", .Missing, .Error, "unknown"),
+            Record.new("tj.path", .Unknown, .Warning, "unknown"),
+            false,
+        ),
+    }
+    let direct = resolve_direct(current)
+    let exe_rec = Record.new(
+        "tj.executable",
+        direct.code,
+        if direct.code == .Ready { .Info } else { .Error },
+        redact.full(current),
+    )
+    let name = file_name_of(current)
+    if name.is_empty() {
+        return (exe_rec, Record.new("tj.path", .Malformed, .Error, "unknown"), false)
+    }
+    let resolved = resolve_binary(name, input)
+    let shadowed = resolved.matches > 1u64 || match resolved.path {
+        .Some(p) => !same_file(p, current),
+        .None => false,
+    }
+    let path_rec = if shadowed {
+        let code: Code = if resolved.matches > 1u64 { .Conflicting } else { .Stale }
+        let val = match resolved.path {
+            .Some(p) => redact.full(p),
+            .None => redact.full(current),
+        }
+        Record.new("tj.path", code, .Error, val)
+            .with_action("put the intended terminal-jarvis binary first on PATH")
+    } else {
+        Record.new(
+            "tj.path",
+            .Ready,
+            .Info,
+            if resolved.matches == 0u64 { "direct" } else { "resolved" },
+        )
+    }
+    (exe_rec, path_rec, direct.code == .Ready && !shadowed)
+}
+
+priv fn same_file(left: str, right: str) -> bool needs { std.sys.Fs } {
+    let l = try { std.sys.Fs.resolve(left)? } catch { std.sys.IoError { .. } => left.clone() }
+    let r = try { std.sys.Fs.resolve(right)? } catch { std.sys.IoError { .. } => right.clone() }
+    if std.os.windows() {
+        terminal_jarvis.context.ascii_lower(l) == terminal_jarvis.context.ascii_lower(r)
+    } else {
+        l == r
+    }
+}

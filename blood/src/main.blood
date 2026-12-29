@@ -1,0 +1,10 @@
+namespace terminal_jarvis
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let home = terminal_jarvis.context.default_home()
+        let catalog = terminal_jarvis.context.catalog_root()
+        let code = terminal_jarvis.cli.run(std.os.args(), catalog, home)
+        code.to_u8()
+    }
+}

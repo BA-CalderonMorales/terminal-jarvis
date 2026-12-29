@@ -1,0 +1,92 @@
+namespace terminal_jarvis.catalog
+
+pub fn checked(move harnesses: Vec<terminal_jarvis.contracts.Harness>) -> Vec<terminal_jarvis.contracts.Harness> fails { terminal_jarvis.contracts.Error } {
+    let errors = validate(harnesses)
+    if !errors.is_empty() {
+        fail terminal_jarvis.contracts.err(std.text.join(errors, "\n"))
+    }
+    harnesses
+}
+
+pub fn validate(harnesses: Vec<terminal_jarvis.contracts.Harness>) -> Vec<str> {
+    let errors: Vec<str> = Vec.new()
+    let names: Set<str> = Set.new()
+    if harnesses.is_empty() {
+        errors.push("harness catalog is empty")
+    }
+    for h in harnesses {
+        if !names.insert(h.name.clone()) {
+            errors.push("duplicate harness '${h.name}'")
+        }
+        if h.binary.trim().is_empty() {
+            errors.push("${h.name} has an empty binary")
+        }
+        if h.env_mode == .None && !h.env.is_empty() {
+            errors.push("${h.name} has env vars with env_mode none")
+        }
+        validate_env(h.name, h.env, mut errors)
+        if !h.has_all_capabilities() {
+            errors.push("${h.name} is missing a core capability")
+        }
+        validate_plans(h, mut errors)
+    }
+    errors
+}
+
+priv fn validate_plans(h: terminal_jarvis.contracts.Harness, mut errors: Vec<str>) {
+    let seen: Set<terminal_jarvis.contracts.Capability> = Set.new()
+    let all_caps = terminal_jarvis.contracts.all_capabilities()
+    for p in h.capabilities {
+        let cap_str = p.capability.as_str()
+        if !seen.insert(p.capability) {
+            errors.push("${h.name} has duplicate capability ${cap_str}")
+        }
+        if p.command.command.trim().is_empty() {
+            errors.push("${h.name}:${cap_str} has an empty command")
+        }
+        if p.capability == .Update && has_interactive_word(p.command.render()) {
+            errors.push("${h.name} update command looks interactive")
+        }
+        if p.capability == .Yolo && !terminal_jarvis.context.ascii_lower(p.summary).contains("danger") {
+            errors.push("${h.name} yolo summary must mention danger")
+        }
+        validate_truth(h.name, p, mut errors)
+    }
+    if h.capabilities.len() != all_caps.len() {
+        let want = all_caps.len()
+        errors.push("${h.name} must define exactly ${want} capabilities")
+    }
+}
+
+priv fn validate_env(harness: str, names: Vec<str>, mut errors: Vec<str>) {
+    for name in names {
+        let ok = true
+        let i: u64 = 0u64
+        let n = name.len()
+        loop {
+            if i >= n {
+                break
+            }
+            let b = name.byte(i)
+            let is_upper = b >= 65u8 && b <= 90u8
+            let is_under = b == 95u8
+            if !is_upper && !is_under {
+                ok = false
+                break
+            }
+            i = i + 1u64
+        }
+        if !ok {
+            errors.push("${harness} has invalid env ${name}")
+        }
+    }
+}
+
+priv fn has_interactive_word(command: str) -> bool {
+    let lower = terminal_jarvis.context.ascii_lower(command)
+    lower.contains("login")
+        || lower.contains("auth")
+        || lower.contains("configure")
+        || lower.contains("wizard")
+        || lower.contains("prompt")
+}

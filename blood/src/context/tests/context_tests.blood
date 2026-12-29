@@ -1,0 +1,53 @@
+namespace terminal_jarvis.context
+
+test "platform id mapping" {
+    assert platform_id_for("linux", "x86_64", "gnu") == .Some("linux-x64-gnu")
+    assert platform_id_for("linux", "aarch64", "gnu") == .Some("linux-arm64-gnu")
+    assert platform_id_for("macos", "x86_64", "n/a") == .Some("macos-x64")
+    assert platform_id_for("macos", "aarch64", "n/a") == .Some("macos-arm64")
+    assert platform_id_for("windows", "x86_64", "n/a") == .Some("windows-x64-msvc")
+    assert platform_id_for("linux", "x86_64", "musl").is_none()
+    assert platform_id_for("freebsd", "x86_64", "n/a").is_none()
+}
+
+test "distribution normalization" {
+    assert normalize_distribution("env") == .Some("source")
+    assert normalize_distribution("source") == .Some("source")
+    assert normalize_distribution("github-release") == .Some("npm")
+    assert normalize_distribution("github-release-cache") == .Some("npm")
+    assert normalize_distribution("npm") == .Some("npm")
+    assert normalize_distribution("homebrew") == .Some("homebrew")
+    assert normalize_distribution("cargo") == .Some("cargo")
+    assert normalize_distribution("direct") == .Some("direct")
+    assert normalize_distribution("custom").is_none()
+}
+
+test "session parser strict cases" {
+    assert parse_session("active_harness = \"codex\"\n")? == .Some("codex")
+    assert parse_session("")?.is_none()
+    assert parse_session("# note\n")?.is_none()
+    assert parse_session("# note\nactive_harness=\"codex\"\n")? == .Some("codex")
+    assert parse_session("active_harness = \"a\"\nactive_harness = \"a\"\n")? == .Some("a")
+
+    assert (try { let _ = parse_session("active_harness = codex\n")?; false } catch { ParseError.Malformed => true, ParseError.Conflicting => false })
+    assert (try { let _ = parse_session("active_harness = \"\"\n")?; false } catch { ParseError.Malformed => true, ParseError.Conflicting => false })
+    assert (try { let _ = parse_session("name = \"x\"\n")?; false } catch { ParseError.Malformed => true, ParseError.Conflicting => false })
+    assert (try { let _ = parse_session("active_harness = \"a\"\nactive_harness = \"b\"\n")?; false } catch { ParseError.Conflicting => true, ParseError.Malformed => false })
+}
+
+test "write_atomic and session save/load in temp dir" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("tj-blood-ctx")?
+        defer { let _ = try { dir.close()? } catch { _ => () } }
+        let root = dir.path()
+        let f = std.path.join(root, "settings.toml")
+        write_atomic(f, "one\n")?
+        write_atomic(f, "two\n")?
+        assert std.sys.Fs.read_text(f)? == "two\n"
+
+        assert load_session(root)?.is_none()
+        save_session(root, "codex")?
+        let loaded = load_session(root)?
+        assert loaded is .Some(s) && s.active_harness == "codex"
+    }
+}

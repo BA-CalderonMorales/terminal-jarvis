@@ -1,0 +1,35 @@
+namespace terminal_jarvis.gates
+
+pub const TAIL: str = " · scanning workspace; this can take a minute or more"
+
+pub fn live_width(prefix: str) -> u64 {
+    prefix.len() + 1u64 + 4u64 + 1u64 + TAIL.len()
+}
+
+pub fn live_line(prefix: str, secs: u64) -> str {
+    let sec_s = "${secs}"
+    let pad_left = if sec_s.len() < 4u64 { 4u64 - sec_s.len() } else { 0u64 }
+    let body = "${prefix} "
+    let i: u64 = 0u64
+    loop {
+        if i >= pad_left { break }
+        body.push(" ")
+        i = i + 1u64
+    }
+    body.push(sec_s)
+    body.push("s")
+    body.push(TAIL)
+    let w = live_width(prefix)
+    let out = "\r${body}"
+    let j = body.len()
+    loop {
+        if j >= w { break }
+        out.push(" ")
+        j = j + 1u64
+    }
+    out
+}
+
+pub fn should_tick(elapsed_secs: u64) -> bool {
+    elapsed_secs >= TICK_SECS && (elapsed_secs % TICK_SECS) == 0u64
+}

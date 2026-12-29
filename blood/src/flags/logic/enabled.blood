@@ -1,0 +1,31 @@
+namespace terminal_jarvis.flags
+
+pub fn resolve_all(home: str) -> Vec<Resolved> needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { terminal_jarvis.contracts.Error } {
+    let all_flags = load_registry(terminal_jarvis.context.flags_root())?
+    let choices = load_choices(home)
+    let out: Vec<Resolved> = Vec.new()
+    for f in all_flags {
+        out.push(resolve_flag(f, choices, { (k: str) -> Option<str> => std.sys.Env.var(k) }))
+    }
+    out
+}
+
+pub fn enabled(name: str) -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } {
+    let all = try { resolve_all(terminal_jarvis.context.default_home())? } catch { _ => return false }
+    for entry in all {
+        if entry.flag.name == name {
+            return entry.enabled
+        }
+    }
+    false
+}
+
+pub fn is_declared(name: str) -> bool needs { std.sys.Fs, std.sys.Env } {
+    let all_flags = try { load_registry(terminal_jarvis.context.flags_root())? } catch { _ => return false }
+    for f in all_flags {
+        if f.name == name {
+            return true
+        }
+    }
+    false
+}

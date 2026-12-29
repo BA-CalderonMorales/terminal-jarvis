@@ -1,0 +1,117 @@
+namespace terminal_jarvis.tui
+
+pub fn tui_modeline(picker_shown: bool, debug: bool) -> str {
+    if picker_shown {
+        return "pick a number to switch · list <text> filters · home resets"
+    }
+    let dbg = if debug { " · debug:on" } else { "" }
+    "^O palette · ^P agents · ^T theme · tab complete · esc mode · ? help${dbg}"
+}
+
+pub fn tui_help_lines(inner: u64, palette: Palette) -> Vec<str> {
+    let lines: Vec<str> = [
+        center_line("${paint(palette, .Accent, "◆")}  ${paint(palette, .Title, "KEYS & COMMANDS")}", inner),
+        "",
+        centered_section(palette, "Keys", .Title, inner),
+    ]
+    let keys: Vec<(str, str)> = [
+        ("^O", "open the command palette"),
+        ("^P", "open the interactive fleet picker"),
+        ("^T", "cycle terminal color themes live"),
+        ("← → / ^A ^E", "move cursor; ^W word, ^K end, ^U clear"),
+        ("tab", "accept ghost completion / complete token"),
+        ("esc / i", "toggle Normal mode and Insert mode"),
+        ("↑ ↓ / j k", "scroll body (Normal) or recall history"),
+        ("h / l / s / , / ?", "Normal shortcuts: home, agents, status, settings, help"),
+        ("q / ^D", "leave the command center"),
+    ]
+    append_help_rows(mut lines, keys, inner, palette)
+    lines.push("")
+    lines.push(centered_section(palette, "Your agents", .Accent, inner))
+    append_help_rows(mut lines, [
+        ("list [filter]", "numbered fleet picker; text narrows it"),
+        ("graveyard", "retired harnesses, why, and their successor"),
+        ("show <harness>", "one harness in detail"),
+        ("use <harness> | <n> | <name>", "switch the active harness"),
+        ("run <harness> [args]", "open the harness ui"),
+    ], inner, palette)
+    lines.push("")
+    lines.push(centered_section(palette, "Preview and change", .Accent, inner))
+    append_help_rows(mut lines, [
+        ("plan [harness] <cap>", "preview, don't run"),
+        ("install <harness>", "install behind the security gate"),
+        ("uninstall <harness>", "remove a harness and its binary"),
+        ("update <harness>", "update through the same gate"),
+    ], inner, palette)
+    lines.push("")
+    lines.push(centered_section(palette, "Security and setup", .Accent, inner))
+    append_help_rows(mut lines, [
+        ("gate [status|enable|disable]", "control the optional security gate"),
+        ("auth | config | cache | security", "inspect local setup and posture"),
+        ("settings [list|set|reset]", "toggle features and Labs flags"),
+    ], inner, palette)
+    lines.push("")
+    lines.push(centered_section(palette, "Session", .Accent, inner))
+    append_help_rows(mut lines, [
+        ("/debug [on|off]", "raw, verbose view"),
+        ("/theme [name]", "switch or list color themes"),
+        ("home | clear", "reset the frame"),
+        ("exit | quit", "leave without state changes"),
+    ], inner, palette)
+    lines.push("")
+    let foot = "  installs and runs pass the Trivy gate"
+    lines.push(paint(palette, .Dim, clip_line(foot, inner)))
+    lines
+}
+
+priv fn append_help_rows(mut lines: Vec<str>, rows: Vec<(str, str)>, width: u64, palette: Palette) {
+    let cw: u64 = 0u64
+    let pw: u64 = 0u64
+    for r in rows {
+        if r.0.len() > cw { cw = r.0.len() }
+        if r.1.len() > pw { pw = r.1.len() }
+    }
+    let wide = width >= 2u64 + cw + 2u64 + pw
+    let stack = !wide && width >= 56u64
+    for r in rows {
+        if wide {
+            let lbl = paint(palette, .Label, terminal_jarvis.cli.pad_right(r.0, cw))
+            lines.push("  ${lbl}  ${paint(palette, .Value, r.1)}")
+        } else if stack {
+            lines.push("  ${paint(palette, .Label, r.0)}")
+            lines.push("    ${paint(palette, .Dim, clip_line(r.1, width - 4u64))}")
+        } else {
+            lines.push("  ${paint(palette, .Label, clip_line(r.0, width - 2u64))}")
+        }
+    }
+}
+
+pub fn tui_status_lines(harnesses: Vec<terminal_jarvis.contracts.Harness>, state_home: str, inner: u64, palette: Palette) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Stdio } {
+    let active = fleet_active(state_home) ?? "none"
+    let ready = fleet_ready_set(harnesses)
+    let today = terminal_jarvis.catalog.today_utc()
+    let gate_s = match try { terminal_jarvis.gates.selected(state_home)? } catch { terminal_jarvis.contracts.Error { .. } => .None } {
+        .Some(s) => s.name,
+        .None => "disabled",
+    }
+    let lines: Vec<str> = [
+        center_line(paint(palette, .Title, "Fleet Readiness"), inner),
+        "",
+        "  ${paint(palette, .Label, "active")}   ${paint(palette, .Accent, active)}",
+        "  ${paint(palette, .Label, "gate")}     ${paint(palette, .Value, gate_s)}",
+        "  ${paint(palette, .Label, "ready")}    ${paint(palette, .Ok, "${ready.len()}/${harnesses.len()}")}",
+        "",
+    ]
+    for h in harnesses {
+        let chip = if h.retirement_adjective(today).is_some() {
+            paint(palette, .Warn, "[sunset] ")
+        } else if ready.contains(h.name) {
+            paint(palette, .Ok, "[ready]  ")
+        } else {
+            paint(palette, .Dim, "[install]")
+        }
+        let name = terminal_jarvis.cli.pad_right(h.name, 14u64)
+        lines.push("  ${chip}  ${name}  ${clip_line(h.description, if inner > 28u64 { inner - 28u64 } else { 0u64 })}")
+    }
+    lines
+}

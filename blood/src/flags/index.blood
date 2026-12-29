@@ -1,0 +1,6 @@
+// Public face of the flags domain.
+namespace terminal_jarvis.flags
+
+pub fn flag_count() -> u64 {
+    embedded_files().len()
+}

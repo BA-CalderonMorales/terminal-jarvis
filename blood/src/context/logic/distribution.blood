@@ -1,0 +1,83 @@
+namespace terminal_jarvis.context
+
+pub fn normalize_distribution(raw: str) -> Option<str> {
+    match raw {
+        "env" | "source" => .Some("source"),
+        "github-release" | "github-release-cache" | "npm" => .Some("npm"),
+        "homebrew" => .Some("homebrew"),
+        "cargo" => .Some("cargo"),
+        "direct" => .Some("direct"),
+        _ => .None,
+    }
+}
+
+pub fn current_exe_path() -> Option<str> needs { std.sys.Process, std.sys.Fs, std.sys.Env } {
+    let resolved = try {
+        std.sys.Process.self_path()?
+    } catch {
+        std.sys.IoError { .. } => "",
+    }
+    if !resolved.is_empty() {
+        return .Some(resolved)
+    }
+    match std.sys.Env.arg(0u64) {
+        .Some(a0) if !a0.is_empty() => {
+            let full = try {
+                std.sys.Fs.resolve(a0)?
+            } catch {
+                std.sys.IoError { .. } => a0.clone(),
+            }
+            .Some(full)
+        }
+        _ => .None,
+    }
+}
+
+pub fn distribution_channel() -> Option<str> needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    if std.sys.Env.var(ENV_DISTRIBUTION) is .Some(raw) {
+        if !raw.trim().is_empty() {
+            return .Some(normalize_distribution(raw) ?? "unknown")
+        }
+    }
+    if std.sys.Env.var(ENV_WRAPPER) is .Some(w) {
+        if !w.trim().is_empty() {
+            return .Some("npm")
+        }
+    }
+    if !DISTRIBUTION_STAMPED.trim().is_empty() {
+        return .Some(normalize_distribution(DISTRIBUTION_STAMPED) ?? "unknown")
+    }
+    let exe = current_exe_path() ?? ""
+    if is_source_build(exe) {
+        return .Some("source")
+    }
+    if is_homebrew_path(exe) {
+        return .Some("homebrew")
+    }
+    .None
+}
+
+pub fn is_source_build(path: str) -> bool needs { std.sys.Fs } {
+    let norm = path.replace("\\", "/")
+    let idx = try { norm.find("/target/")? } catch { _ => return false }
+    let rest_start = idx + 8u64
+    let rest: view str = norm[rest_start..norm.len()]
+    if rest.contains("/deps/") {
+        return false
+    }
+    let in_build = rest.starts_with("debug/")
+        || rest.starts_with("release/")
+        || rest.contains("/debug/")
+        || rest.contains("/release/")
+    if !in_build {
+        return false
+    }
+    let root: view str = norm[0..idx]
+    let cargo_path = std.path.join(root, "Cargo.toml")
+    let st = try { std.sys.Fs.stat(cargo_path)? } catch { _ => return false }
+    st.kind == .File
+}
+
+pub fn is_homebrew_path(path: str) -> bool {
+    path.contains("homebrew") || path.contains("Cellar")
+}

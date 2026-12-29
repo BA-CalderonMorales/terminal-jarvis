@@ -1,0 +1,87 @@
+namespace terminal_jarvis.security
+
+pub fn command_on_path(command: str) -> bool needs { std.sys.Env, std.sys.Fs } {
+    resolve_on_path(command).is_some()
+}
+
+pub fn resolve_on_path(command: str) -> Option<str> needs { std.sys.Env, std.sys.Fs } {
+    if command.contains("/") || command.contains("\\") {
+        return if is_executable(command) { .Some(command.clone()) } else { .None }
+    }
+    let path_val = match std.sys.Env.var("PATH") {
+        .Some(v) => v,
+        .None => return .None,
+    }
+    let path_ext = std.sys.Env.var("PATHEXT") ?? ""
+    let names = candidates(command, std.os.windows(), path_ext)
+    let sep = if std.os.windows() { ";" } else { ":" }
+    for dir in path_val.split(sep) {
+        if dir.is_empty() {
+            continue
+        }
+        for name in names {
+            let candidate = std.path.join(dir, name)
+            if is_executable(candidate) {
+                return .Some(candidate)
+            }
+        }
+    }
+    .None
+}
+
+pub fn is_executable(path: str) -> bool needs { std.sys.Fs } {
+    let st = try {
+        std.sys.Fs.stat(path)?
+    } catch {
+        std.sys.IoError { .. } => return false,
+    }
+    if st.kind == .Symlink {
+        // Check symlink target via read_link / resolve.
+        let target = try {
+            std.sys.Fs.resolve(path)?
+        } catch {
+            std.sys.IoError { .. } => return false,
+        }
+        let tst = try {
+            std.sys.Fs.stat(target)?
+        } catch {
+            std.sys.IoError { .. } => return false,
+        }
+        if tst.kind != .File {
+            return false
+        }
+        return if std.os.windows() { true } else { (tst.mode & 0o111u16) != 0u16 }
+    }
+    if st.kind != .File {
+        return false
+    }
+    if std.os.windows() {
+        true
+    } else {
+        (st.mode & 0o111u16) != 0u16
+    }
+}
+
+priv fn has_extension(command: str) -> bool {
+    let norm = command.replace("\\", "/")
+    let parts = norm.split("/")
+    let base = if parts.is_empty() { norm.clone() } else { parts[parts.len() - 1u64].clone() }
+    match try { base.find(".")? } catch { std.NotFound { .. } => return false } {
+        idx => idx > 0u64 && idx + 1u64 < base.len(),
+    }
+}
+
+pub fn candidates(command: str, windows: bool, path_ext: str) -> Vec<str> {
+    if !windows || has_extension(command) {
+        return [command.clone()]
+    }
+    let extensions = if path_ext.is_empty() { ".COM;.EXE;.BAT;.CMD" } else { path_ext }
+    let names: Vec<str> = Vec.new()
+    for ext in extensions.split(";") {
+        if !ext.is_empty() {
+            names.push("${command}${ext}")
+        }
+    }
+    names.push(command.clone())
+    names
+}

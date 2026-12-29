@@ -1,0 +1,62 @@
+namespace terminal_jarvis.cli
+
+pub struct Extracted {
+    pub words: Vec<str>
+    pub child: Vec<str>
+    pub boundary: bool
+    pub options: Options
+}
+
+pub fn extract_options(input: Vec<str>) -> Extracted fails { terminal_jarvis.contracts.Error } {
+    let words: Vec<str> = Vec.new()
+    let options = default_options()
+    let i: u64 = 0u64
+    loop {
+        if i >= input.len() { break }
+        let word = input[i]
+        if word == "--" {
+            let child: Vec<str> = Vec.new()
+            let j = i + 1u64
+            loop {
+                if j >= input.len() { break }
+                child.push(input[j].clone())
+                j = j + 1u64
+            }
+            return Extracted { words, child, boundary: true, options }
+        }
+        match word {
+            "--plain" => set_output(mut options, .Plain)?,
+            "--json" => set_output(mut options, .Json)?,
+            "--no-color" => options.no_color = true,
+            "--verbose" => options.verbose = true,
+            "--dry-run" => options.dry_run = true,
+            "--no-input" => options.no_input = true,
+            "--allow-dangerous" => options.allow_dangerous = true,
+            _ if word.starts_with("--confirm=") => set_confirm(mut options, word)?,
+            _ => words.push(word.clone()),
+        }
+        i = i + 1u64
+    }
+    Extracted { words, child: Vec.new(), boundary: false, options }
+}
+
+priv fn set_output(mut options: Options, output: OutputMode) fails { terminal_jarvis.contracts.Error } {
+    if options.output != .Rich && options.output != output {
+        fail terminal_jarvis.contracts.err("--plain and --json are mutually exclusive")
+    }
+    options.output = output
+}
+
+priv fn set_confirm(mut options: Options, word: str) fails { terminal_jarvis.contracts.Error } {
+    let token = word[10u64..word.len()].clone()
+    let colon = try { token.find(":")? } catch { std.NotFound { .. } => fail terminal_jarvis.contracts.err("--confirm requires <operation>:<target>") }
+    let op: view str = token[0u64..colon]
+    let target: view str = token[(colon + 1u64)..token.len()]
+    if op.is_empty() || target.is_empty() {
+        fail terminal_jarvis.contracts.err("--confirm requires <operation>:<target>")
+    }
+    if options.confirm.is_some() {
+        fail terminal_jarvis.contracts.err("--confirm may be supplied only once")
+    }
+    options.confirm = .Some(token)
+}

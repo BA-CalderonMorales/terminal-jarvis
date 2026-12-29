@@ -1,0 +1,52 @@
+namespace terminal_jarvis.flags
+
+pub fn parse_choices(data: str) -> Map<str, bool> fails { terminal_jarvis.contracts.Error } {
+    let choices: Map<str, bool> = Map.new()
+    let table: Option<str> = .None
+    let line_no: u64 = 0u64
+    for raw in data.lines() {
+        line_no = line_no + 1u64
+        let line = terminal_jarvis.catalog.strip_comment(raw).trim()
+        if line.is_empty() {
+            continue
+        }
+        if line.starts_with("[") && line.ends_with("]") && line.len() >= 2u64 {
+            let header: view str = line[1u64..(line.len() - 1u64)]
+            table = .Some(header.trim())
+            continue
+        }
+        if table is .Some(t) {
+            if t != SETTINGS_TABLE {
+                continue
+            }
+        }
+        let eq = try { line.find("=")? } catch { _ => fail terminal_jarvis.contracts.err("line ${line_no} is missing '='") }
+        let key_view: view str = line[0u64..eq]
+        let val_view: view str = line[(eq + 1u64)..line.len()]
+        let value = match val_view.trim() {
+            "true" => true,
+            "false" => false,
+            other => fail terminal_jarvis.contracts.err("line ${line_no}: '${other}' is not true or false"),
+        }
+        if table.is_none() {
+            fail terminal_jarvis.contracts.err("line ${line_no} is outside a table")
+        }
+        choices.insert(key_view.trim(), value)
+    }
+    choices
+}
+
+pub fn render_choices(choices: Map<str, bool>) -> str {
+    let keys: Vec<str> = Vec.new()
+    for k in choices.keys_view() {
+        keys.push(k.clone())
+    }
+    keys.sort()
+    let out = "# Terminal Jarvis settings\n[${SETTINGS_TABLE}]\n"
+    for name in keys {
+        let val = choices.get_view(name) ?? false
+        let val_s = if val { "true" } else { "false" }
+        out.push("${name} = ${val_s}\n")
+    }
+    out
+}

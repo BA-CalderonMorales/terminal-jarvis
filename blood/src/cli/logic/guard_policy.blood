@@ -1,0 +1,87 @@
+namespace terminal_jarvis.cli
+
+pub fn guard_policy_check(harness: terminal_jarvis.contracts.Harness, plan: terminal_jarvis.contracts.CapabilityPlan, options: Options, terminal: bool) needs { std.sys.Env } fails { Failure } {
+    let consented = terminal || options.dry_run || options.confirm.is_some()
+    match plan.support {
+        .Verified | .Expected => (),
+        .Manual => fail guard_support_error(harness, plan, "manual_procedure_required"),
+        .Stub => fail guard_support_error(harness, plan, "capability_stub"),
+        .Unsupported => fail guard_support_error(harness, plan, "capability_unsupported"),
+        .Disabled => fail guard_support_error(harness, plan, "capability_disabled"),
+        .Unknown if consented => (),
+        .Unknown => fail guard_unconsented(harness, plan),
+    }
+    guard_platform_check(harness, plan)?
+}
+
+priv fn guard_platform_check(harness: terminal_jarvis.contracts.Harness, plan: terminal_jarvis.contracts.CapabilityPlan) needs { std.sys.Env } fails { Failure } {
+    let plat = match terminal_jarvis.context.platform_id() {
+        .Some(p) => p,
+        .None => {
+            let os_s = match std.os.target() {
+                .Linux => "linux",
+                .MacOs => "macos",
+                .Windows => "windows",
+                .Wasm => "wasm",
+            }
+            let arch_s = match std.os.host_arch() {
+                .Some(.X86_64) => "x86_64",
+                .Some(.Aarch64) => "aarch64",
+                .None => "unknown",
+            }
+            fail fail_unavailable(
+                "platform_unsupported",
+                "${harness.name}:${plan.capability.as_str()} is not claimed on ${os_s}-${arch_s} (${terminal_jarvis.context.platform_libc()})",
+                "use a claimed native target or follow the upstream manual procedure",
+            )
+        }
+    }
+    if !plan.platforms.is_empty() && !plan.platforms.contains(plat) {
+        fail fail_unavailable(
+            "platform_incompatible",
+            "${harness.name}:${plan.capability.as_str()} does not support platform ${plat}",
+            "run `terminal-jarvis plan ${harness.name} ${plan.capability.as_str()}`",
+        )
+    }
+}
+
+priv fn guard_support_error(harness: terminal_jarvis.contracts.Harness, plan: terminal_jarvis.contracts.CapabilityPlan, code: str) -> Failure needs { std.sys.Env } {
+    fail_unavailable(
+        code,
+        "${harness.name}:${plan.capability.as_str()} is ${plan.support.as_str()}; ${plan.summary}",
+        "run `terminal-jarvis plan ${harness.name} ${plan.capability.as_str()}`",
+    )
+}
+
+priv fn guard_unconsented(harness: terminal_jarvis.contracts.Harness, plan: terminal_jarvis.contracts.CapabilityPlan) -> Failure needs { std.sys.Env } {
+    let host = guard_script_host(plan)
+    let v = guard_verb(plan.capability)
+    fail_safety(
+        "capability_unknown",
+        "${harness.name}:${plan.capability.as_str()} runs a script from ${host} that Terminal Jarvis cannot verify",
+        "run `terminal-jarvis ${v} ${harness.name}` from a terminal to review it, or pass --no-input --confirm=${plan.capability.as_str()}:${harness.name} once you have accepted it",
+    )
+}
+
+pub fn guard_script_host(plan: terminal_jarvis.contracts.CapabilityPlan) -> str {
+    let cmd = plan.command.render()
+    let parts = cmd.split("https://")
+    if parts.len() < 2u64 {
+        return "its vendor"
+    }
+    let rest = parts[1u64]
+    let segs = rest.split("/")
+    if segs.is_empty() || segs[0u64].is_empty() {
+        "its vendor"
+    } else {
+        segs[0u64].clone()
+    }
+}
+
+pub fn guard_verb(cap: terminal_jarvis.contracts.Capability) -> str {
+    match cap {
+        .Download => "install",
+        .Update => "update",
+        _ => "run",
+    }
+}

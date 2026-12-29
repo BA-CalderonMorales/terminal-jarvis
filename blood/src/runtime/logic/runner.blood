@@ -1,0 +1,82 @@
+namespace terminal_jarvis.runtime
+
+pub fn exit_code(status: std.sys.Exit) -> i32 {
+    match status {
+        .Code { code } => code.to_i32(),
+        .Signal { number } => 128i32 + number.to_i32(),
+        .Unknown => 1i32,
+    }
+}
+
+pub fn run_command(plan: terminal_jarvis.contracts.CapabilityPlan, extra: Vec<str>, tui_capture: bool) -> i32 needs { std.sys.Process, std.sys.Env, std.sys.Fs } fails { terminal_jarvis.contracts.Error } {
+    run_command_text(plan, extra, tui_capture)?.0
+}
+
+pub fn run_command_text(plan: terminal_jarvis.contracts.CapabilityPlan, extra: Vec<str>, tui_capture: bool) -> (i32, str) needs { std.sys.Process, std.sys.Env, std.sys.Fs } fails { terminal_jarvis.contracts.Error } {
+    let prog = terminal_jarvis.security.resolved(plan.command.command)
+    let argv: Vec<std.bytes.Bytes> = Vec.new()
+    let p_bytes = std.bytes.Bytes.new()
+    p_bytes.push_str(prog)
+    argv.push(move p_bytes)
+    for a in plan.command.args {
+        let ab = std.bytes.Bytes.new()
+        ab.push_str(a)
+        argv.push(move ab)
+    }
+    for a in extra {
+        let ab = std.bytes.Bytes.new()
+        ab.push_str(a)
+        argv.push(move ab)
+    }
+    if !tui_capture {
+        let raw = std.sys.RawCommand.new(move argv)
+        let opts = std.sys.SpawnOptions {
+            stdin: .Inherit,
+            stdout: .Inherit,
+            stderr: .Inherit,
+            own_group: false,
+            reset_sigpipe: true,
+            detached: false,
+        }
+        let exit = try {
+            std.sys.run_raw_inherit(raw, opts)?
+        } catch {
+            std.sys.IoError { .. } => fail terminal_jarvis.contracts.err("failed to run command '${prog}'"),
+        }
+        return (exit_code(exit), "")
+    }
+    let cmd = std.sys.command(prog)
+    for a in plan.command.args {
+        std.sys.arg(mut cmd, a)
+    }
+    for a in extra {
+        std.sys.arg(mut cmd, a)
+    }
+    let opts = std.sys.SpawnOptions {
+        stdin: .Inherit,
+        stdout: .Capture,
+        stderr: .Capture,
+        own_group: true,
+        reset_sigpipe: true,
+        detached: true,
+    }
+    let child = try {
+        std.sys.spawn_io(cmd, opts)?
+    } catch {
+        std.sys.IoError { .. } => fail terminal_jarvis.contracts.err("failed to run command '${prog}'"),
+    }
+    let out = try {
+        child.close()?
+    } catch {
+        std.sys.IoError { .. } => fail terminal_jarvis.contracts.err("failed while reading output from '${prog}'"),
+    }
+    let text = out.stdout.clone()
+    let err = out.stderr.trim()
+    if !err.is_empty() {
+        if !text.trim().is_empty() {
+            text.push("\n")
+        }
+        text.push(err)
+    }
+    (exit_code(out.status), text)
+}

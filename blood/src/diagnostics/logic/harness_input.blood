@@ -1,0 +1,41 @@
+namespace terminal_jarvis.diagnostics
+
+pub fn harness_input_from(harness: terminal_jarvis.contracts.Harness) -> HarnessInput needs { std.sys.Clock } {
+    let support: Vec<(str, str, bool)> = Vec.new()
+    for p in harness.capabilities {
+        if !p.executable.trim().is_empty() {
+            support.push((p.capability.as_str(), p.support.as_str(), is_executable_support(p)))
+        }
+    }
+    let version: Option<(str, Vec<str>)> = match harness.plan(.Version) {
+        .Some(p) if p.support is .Verified | .Expected => .Some((p.command.command.clone(), p.command.args.clone())),
+        _ => .None,
+    }
+    let today = terminal_jarvis.catalog.today_utc()
+    let retirement: Option<terminal_jarvis.contracts.SunsetState> = match harness.sunset {
+        .Some(s) => .Some(s.state(today)),
+        .None => .None,
+    }
+    HarnessInput {
+        name: harness.name.clone(),
+        binary: harness.binary.clone(),
+        env_mode: harness.env_mode,
+        env: harness.env.clone(),
+        support,
+        version,
+        retirement,
+    }
+}
+
+priv fn is_executable_support(p: terminal_jarvis.contracts.CapabilityPlan) -> bool {
+    p.support is .Verified | .Expected | .Manual
+}
+
+pub fn has_executable_support(harness: terminal_jarvis.contracts.Harness) -> bool {
+    for p in harness.capabilities {
+        if !p.executable.trim().is_empty() && is_executable_support(p) {
+            return true
+        }
+    }
+    false
+}

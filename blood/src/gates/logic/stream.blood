@@ -1,0 +1,133 @@
+namespace terminal_jarvis.gates
+
+pub struct Scan {
+    pub code: i32
+    pub output: str
+    pub heartbeat: bool
+    pub elapsed_ms: u64
+}
+
+pub fn run_gate(gate: Gate, narrate: bool, tui_active: bool) -> Scan needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Process, std.sys.Stdio } fails { terminal_jarvis.contracts.Error } {
+    if !terminal_jarvis.security.command_on_path(gate.binary) {
+        fail terminal_jarvis.contracts.err("optional gate '${gate.name}' is enabled but '${gate.binary}' is not on PATH. ${gate.install_hint}")
+    }
+    let prog = terminal_jarvis.security.resolved(gate.binary)
+    let cmd = std.sys.command(prog)
+    for a in gate.args {
+        std.sys.arg(mut cmd, a)
+    }
+    let opts = std.sys.SpawnOptions {
+        stdin: .Null,
+        stdout: .Capture,
+        stderr: .Capture,
+        own_group: true,
+        reset_sigpipe: true,
+        detached: false,
+    }
+    let child = try {
+        std.sys.spawn_io(cmd, opts)?
+    } catch {
+        std.sys.IoError { .. } => fail terminal_jarvis.contracts.err("failed to run gate '${gate.name}'"),
+    }
+    let limit = timeout_secs()
+    let limit_ns = limit * 1_000_000_000u64
+    let started = std.sys.Clock.now()
+    let last_tick_sec: u64 = 0u64
+    let fired = false
+    let prefix = "security scan (${gate.name}) ..."
+    let out_buf = std.bytes.Bytes.new()
+    let err_buf = std.bytes.Bytes.new()
+    let out_eof = false
+    let err_eof = false
+    let timed_out = false
+    let exit_opt: Option<std.sys.Exit> = .None
+    loop {
+        if !out_eof {
+            let chunk = std.bytes.Bytes.new()
+            let got = try {
+                child.read_stdout_within(mut chunk, 50_000_000u64)?
+            } catch {
+                std.sys.IoError { kind, .. } => {
+                    if kind != .TimedOut && kind != .WouldBlock {
+                        out_eof = true
+                    }
+                    std.u64.MAX
+                }
+            }
+            if got == 0u64 {
+                out_eof = true
+            } else if got != std.u64.MAX {
+                if narrate {
+                    let _ = try { std.sys.Stdio.write_err_bytes(chunk.view_of())? } catch { std.sys.IoError { .. } => () }
+                }
+                out_buf.push_bytes(chunk.view_of())
+            }
+        }
+        if !err_eof {
+            let chunk = std.bytes.Bytes.new()
+            let got = try {
+                child.read_stderr_within(mut chunk, 50_000_000u64)?
+            } catch {
+                std.sys.IoError { kind, .. } => {
+                    if kind != .TimedOut && kind != .WouldBlock {
+                        err_eof = true
+                    }
+                    std.u64.MAX
+                }
+            }
+            if got == 0u64 {
+                err_eof = true
+            } else if got != std.u64.MAX {
+                if narrate {
+                    let _ = try { std.sys.Stdio.write_err_bytes(chunk.view_of())? } catch { std.sys.IoError { .. } => () }
+                }
+                err_buf.push_bytes(chunk.view_of())
+            }
+        }
+        if exit_opt.is_none() {
+            let st = try { child.try_wait()? } catch { std.sys.IoError { .. } => .None }
+            if st is .Some(e) {
+                exit_opt = .Some(e)
+            }
+        }
+        let elapsed_ns = std.sys.Clock.now() - started
+        let elapsed_s = elapsed_ns / 1_000_000_000u64
+        if !narrate && !tui_active && should_tick(elapsed_s) && elapsed_s > last_tick_sec {
+            last_tick_sec = elapsed_s
+            fired = true
+            let _ = try { std.sys.Stdio.write_err_bytes(live_line(prefix, elapsed_s))? } catch { std.sys.IoError { .. } => () }
+        }
+        if exit_opt.is_some() && out_eof && err_eof {
+            break
+        }
+        if exit_opt.is_none() && elapsed_ns >= limit_ns {
+            terminal_jarvis.runtime.kill_group(child.pid())
+            timed_out = true
+            break
+        }
+        if exit_opt.is_some() && (out_eof || err_eof) && elapsed_ns >= limit_ns {
+            break
+        }
+    }
+    let elapsed_ms = (std.sys.Clock.now() - started) / 1_000_000u64
+    let final_exit = match exit_opt {
+        .Some(e) => {
+            child.abort()
+            e
+        }
+        .None => {
+            try { child.wait()? } catch { std.sys.IoError { .. } => .Unknown }
+        }
+    }
+    let out_s = std.sys.decode_utf8_lossy(std.bytes.Bytes.into_vec(move out_buf)).trim()
+    let err_s = std.sys.decode_utf8_lossy(std.bytes.Bytes.into_vec(move err_buf)).trim()
+    let parts: Vec<str> = Vec.new()
+    if !out_s.is_empty() { parts.push(out_s) }
+    if !err_s.is_empty() { parts.push(err_s) }
+    let output = std.text.join(parts, "\n").trim()
+    if timed_out {
+        if !output.is_empty() { output.push("\n") }
+        output.push("security gate '${gate.name}' timed out after ${limit}s and was killed")
+    }
+    Scan { code: terminal_jarvis.runtime.exit_code(final_exit), output, heartbeat: fired, elapsed_ms }
+}

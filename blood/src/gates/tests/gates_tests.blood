@@ -1,0 +1,55 @@
+namespace terminal_jarvis.gates
+
+test "deadline timeout parses defaults and clamps" {
+    assert parse_timeout(.None) == 300u64
+    assert parse_timeout(.Some("bad")) == 300u64
+    assert parse_timeout(.Some(" 45 ")) == 45u64
+    assert parse_timeout(.Some("999999")) == 86_400u64
+    assert parse_timeout(.Some("0")) == 0u64
+}
+
+test "live heartbeat formatting and tick timing" {
+    assert !should_tick(0u64)
+    assert !should_tick(4u64)
+    assert should_tick(5u64)
+    assert !should_tick(7u64)
+    assert should_tick(10u64)
+    let l1 = live_line("security scan (trivy) ...", 5u64)
+    let l2 = live_line("security scan (trivy) ...", 120u64)
+    assert l1.len() == l2.len()
+    assert l1.starts_with("\r")
+    assert l1.contains("5s")
+}
+
+test "verdict and block_summary edge cases" {
+    assert verdict_for("trivy", 0i32, "clean") == .Passed
+    assert verdict_for("trivy", 130i32, "") == .Interrupted { gate: "trivy" }
+    let blocked = verdict_for("trivy", 1i32, "2026 INFO noise\n\nHIGH CVE-123\n")
+    assert blocked is .Blocked { message } && message.contains("HIGH CVE-123") && !message.contains("INFO")
+    assert block_summary("2026 INFO only\n\n") == "scan failed"
+    assert block_summary("") == "scan failed"
+    assert interrupted_message("trivy").contains("Ctrl+C")
+}
+
+test "gate state enable disable memo and embedded loader" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("tj-blood-gates")?
+        defer { let _ = try { dir.close()? } catch { std.sys.IoError { .. } => () } }
+        let memo = GateMemo.new()
+        assert !memo.hit("trivy", "/ws")
+        memo.set("trivy", "/ws")
+        assert memo.hit("trivy", "/ws")
+        assert !memo.hit("trivy", "/other")
+
+        enable(dir.path(), "trivy", mut memo)?
+        assert !memo.hit("trivy", "/ws")
+        let sel = selected(dir.path())?
+        assert sel is .Some(s) && s.name == "trivy" && s.source == "config"
+        disable(dir.path(), mut memo)?
+        assert selected(dir.path())?.is_none()
+
+        let gates = load(terminal_jarvis.context.EMBEDDED_GATES)?
+        assert gates.len() == 1u64
+        assert gates[0u64].name == "trivy"
+    }
+}

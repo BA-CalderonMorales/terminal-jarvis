@@ -1,0 +1,87 @@
+namespace terminal_jarvis.diagnostics
+
+pub fn collect(input: DiagnosticInput) -> Report needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } {
+    let redact = Redactor.new(input.home_prefix, input.temp_prefix)
+    let (records, system_ok) = collect_system(input, redact)
+    let (rt_records, rt_ok) = collect_runtime_records(input, redact)
+    for r in move rt_records { records.push(move r) }
+    let (st_records, config, st_ok) = collect_storage(input, redact)
+    for r in move st_records { records.push(move r) }
+    let harnesses = collect_harnesses(input, redact)
+    let (active_rec, sel_ok) = collect_active(input, config.active, harnesses.ready, harnesses.executables)
+    records.push(move active_rec)
+    for r in move harnesses.records { records.push(move r) }
+    Report {
+        records,
+        ready_harnesses: harnesses.ready.len(),
+        ok: system_ok && rt_ok && st_ok && sel_ok,
+    }
+}
+
+pub fn local_platform_input() -> PlatformInput needs { std.sys.Env, std.sys.Fs } {
+    let os_name = match std.os.target() {
+        .Linux => "linux",
+        .MacOs => "macos",
+        .Windows => "windows",
+        .Wasm => "wasm",
+    }
+    let arch_name = match std.os.host_arch() {
+        .Some(.X86_64) => "x86_64",
+        .Some(.Aarch64) => "aarch64",
+        .None => "unknown",
+    }
+    PlatformInput {
+        os: os_name,
+        arch: arch_name,
+        libc: terminal_jarvis.context.platform_libc(),
+        wsl: terminal_jarvis.context.platform_wsl(),
+    }
+}
+
+pub fn local_runtime_input(stdout_tty: bool, stderr_tty: bool, color: bool, width: u64, update_route: str) -> RuntimeInput needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let checksum = match std.sys.Env.var("TERMINAL_JARVIS_CHECKSUM") {
+        .Some(v) if !v.trim().is_empty() => v,
+        _ => if terminal_jarvis.context.distribution_channel() == .Some("npm") { "unknown" } else { "not-applicable" },
+    }
+    RuntimeInput {
+        gate: terminal_jarvis.context.gates_root(),
+        stdout_tty,
+        stderr_tty,
+        color,
+        width,
+        update_route: update_route.clone(),
+        checksum,
+        probes: true,
+    }
+}
+
+pub fn local_diagnostic_input(catalog: str, home: str, active: Option<str>, harnesses: Vec<terminal_jarvis.contracts.Harness>, runtime: RuntimeInput) -> DiagnosticInput needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock } {
+    let env = Environment.process()
+    let home_prefix: Option<str> = match env.text("HOME") {
+        .Some(v) if !v.trim().is_empty() => .Some(v),
+        _ => match env.text("USERPROFILE") {
+            .Some(v) if !v.trim().is_empty() => .Some(v),
+            _ => .None,
+        },
+    }
+    let h_inputs: Vec<HarnessInput> = Vec.new()
+    for h in harnesses {
+        h_inputs.push(harness_input_from(h))
+    }
+    DiagnosticInput {
+        version: terminal_jarvis.context.VERSION,
+        executable: terminal_jarvis.context.current_exe_path(),
+        catalog: catalog.clone(),
+        home: home.clone(),
+        config: std.path.join(home, "session.toml"),
+        home_prefix,
+        temp_prefix: .Some(std.sys.temp_dir()),
+        active_harness: active.clone(),
+        harnesses: h_inputs,
+        platform: local_platform_input(),
+        environment: env,
+        runtime: runtime.clone(),
+        now_ns: std.sys.Clock.wall().ns,
+        stale_after_ns: 30i64 * 24i64 * 60i64 * 60i64 * 1_000_000_000i64,
+    }
+}

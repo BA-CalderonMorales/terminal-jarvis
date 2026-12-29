@@ -1,0 +1,105 @@
+namespace terminal_jarvis.catalog
+
+pub fn validate_command_truth(prefix: str, plan: terminal_jarvis.contracts.CapabilityPlan, mut errors: Vec<str>) {
+    let command = terminal_jarvis.context.ascii_lower(plan.command.render())
+    let help = is_help_fallback(command)
+    if help && plan.support != .Stub {
+        errors.push("${prefix} help fallback must be classified as stub")
+    }
+    if plan.support == .Stub && !help {
+        errors.push("${prefix} stub must be deterministic local guidance")
+    }
+    if claims_execution(plan.support) && is_unsafe_pipe(command) {
+        errors.push("${prefix} support claim cannot use a curl-pipe installer")
+    }
+    if has_word(command, "sudo") {
+        errors.push("${prefix} command must not use sudo")
+    }
+    if is_placeholder(command) && plan.support != .Disabled {
+        errors.push("${prefix} fail-closed placeholder must be classified as disabled")
+    }
+    if claims_execution(plan.support) && plan.platforms.is_empty() && is_posix_shell(plan.executable) {
+        errors.push("${prefix} platform-independent execution cannot require POSIX shell ${plan.executable}")
+    }
+}
+
+priv fn is_posix_shell(executable: str) -> bool {
+    executable == "sh" || executable == "bash"
+}
+
+priv fn claims_execution(support: terminal_jarvis.contracts.SupportState) -> bool {
+    support is .Verified | .Expected
+}
+
+priv fn split_ws(s: str) -> Vec<str> {
+    let out: Vec<str> = Vec.new()
+    let cur = std.bytes.Bytes.new()
+    let i: u64 = 0u64
+    let n = s.len()
+    loop {
+        if i >= n {
+            break
+        }
+        let b = s.byte(i)
+        if b == 32u8 || b == 9u8 || b == 10u8 || b == 13u8 {
+            if !cur.is_empty() {
+                let w = try { cur.to_str()? } catch { _ => "" }
+                out.push(w)
+                cur = std.bytes.Bytes.new()
+            }
+        } else {
+            cur.push_byte(b)
+        }
+        i = i + 1u64
+    }
+    if !cur.is_empty() {
+        let w = try { cur.to_str()? } catch { _ => "" }
+        out.push(w)
+    }
+    out
+}
+
+priv fn has_word(command: str, target: str) -> bool {
+    for w in split_ws(command) {
+        if w == target {
+            return true
+        }
+    }
+    false
+}
+
+priv fn trim_quotes_word(word: str) -> str {
+    let s = word.clone()
+    loop {
+        if s.starts_with("'") || s.starts_with("\"") {
+            s = s[1u64..s.len()].clone()
+        } else {
+            break
+        }
+    }
+    loop {
+        if s.ends_with("'") || s.ends_with("\"") {
+            s = s[0u64..(s.len() - 1u64)].clone()
+        } else {
+            break
+        }
+    }
+    s
+}
+
+priv fn is_help_fallback(command: str) -> bool {
+    for w in split_ws(command) {
+        if trim_quotes_word(w) == "--help" {
+            return true
+        }
+    }
+    false
+}
+
+priv fn is_unsafe_pipe(command: str) -> bool {
+    command.contains("curl ") && (command.contains("| sh") || command.contains("| bash"))
+}
+
+priv fn is_placeholder(command: str) -> bool {
+    command.contains("not configured") && command.contains("exit 1")
+}

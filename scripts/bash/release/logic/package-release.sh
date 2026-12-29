@@ -81,12 +81,62 @@ fi
 test "$mode" = "build" || fail "usage: scripts/bash/release/index.sh package [--check|build] [out-dir]"
 
 git_sha=$(git rev-parse HEAD 2>/dev/null || echo unknown)
-if test "$target_explicit" = "1"; then
-  TERMINAL_JARVIS_GIT_SHA=$git_sha cargo build --release --locked --target "$target"
-  release_dir=target/$target/release
-else
-  TERMINAL_JARVIS_GIT_SHA=$git_sha cargo build --release --locked
-  release_dir=target/release
+backend=${TJ_BACKEND:-auto}
+blood_bin=
+if command -v blood >/dev/null 2>&1; then
+  blood_bin=$(command -v blood)
+elif test -x "$HOME/.blood/bin/blood"; then
+  blood_bin=$HOME/.blood/bin/blood
+fi
+use_backend=rust
+case "$backend" in
+  blood)
+    test -n "$blood_bin" || fail "TJ_BACKEND=blood requested but blood compiler not found"
+    use_backend=blood
+    ;;
+  rust)
+    use_backend=rust
+    ;;
+  auto)
+    if test -n "$blood_bin"; then
+      case "$target" in
+        x86_64-unknown-linux-gnu | aarch64-unknown-linux-gnu | aarch64-apple-darwin)
+          use_backend=blood
+          ;;
+        x86_64-pc-windows-msvc)
+          if test "${TJ_BLOOD_EXPERIMENTAL_WIN:-0}" = "1"; then
+            use_backend=blood
+          fi
+          ;;
+      esac
+    fi
+    ;;
+  *)
+    fail "unknown TJ_BACKEND: $backend (expected auto, blood, or rust)"
+    ;;
+esac
+
+if test "$use_backend" = "blood"; then
+  echo "package-release: building $platform ($target) with Blood ($blood_bin)"
+  python3 scripts/python/blood/index.py embed --distribution direct
+  if (cd blood && "$blood_bin" build --release -o "$binary_name"); then
+    release_dir=blood
+  elif test "$target" = "x86_64-pc-windows-msvc" && test "$backend" = "auto"; then
+    echo "package-release: experimental Blood Windows build failed; falling back to Rust" >&2
+    use_backend=rust
+  else
+    fail "Blood release build failed for $target"
+  fi
+fi
+if test "$use_backend" = "rust"; then
+  echo "package-release: building $platform ($target) with Rust"
+  if test "$target_explicit" = "1"; then
+    TERMINAL_JARVIS_GIT_SHA=$git_sha cargo build --release --locked --target "$target"
+    release_dir=target/$target/release
+  else
+    TERMINAL_JARVIS_GIT_SHA=$git_sha cargo build --release --locked
+    release_dir=target/release
+  fi
 fi
 
 dist=$out_root/$version/$platform

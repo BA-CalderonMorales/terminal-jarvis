@@ -1,0 +1,16 @@
+namespace terminal_jarvis.cli
+
+@derive(Eq, Show)
+pub struct Response {
+    pub exit_code: i32
+    pub body: str
+    pub json: Option<str>
+}
+
+pub fn response_text(exit_code: i32, move body: str) -> Response {
+    Response { exit_code, body, json: .None }
+}
+
+pub fn response_doc(exit_code: i32, move body: str, move json: str) -> Response {
+    Response { exit_code, body, json: .Some(json) }
+}

@@ -1,0 +1,188 @@
+// Data shapes for the tui domain.
+namespace terminal_jarvis.tui
+
+pub const MIN_COLS: u64 = 20u64
+pub const MIN_ROWS: u64 = 10u64
+
+@derive(Copy, Eq, Show)
+pub struct Size {
+    pub cols: u64
+    pub rows: u64
+}
+
+pub fn Size.usable(s: Size) -> bool {
+    s.cols >= MIN_COLS && s.rows >= MIN_ROWS
+}
+
+pub fn Size.body_rows(s: Size) -> u64 {
+    if s.rows > 5u64 { s.rows - 5u64 } else { 1u64 }
+}
+
+pub fn Size.inner_cols(s: Size) -> u64 {
+    if s.cols > 2u64 { s.cols - 2u64 } else { 0u64 }
+}
+
+pub fn Size.side_margin(s: Size) -> u64 {
+    if s.cols >= s.inner_cols() + 2u64 { 1u64 } else { 0u64 }
+}
+
+@derive(Copy, Eq, Show)
+pub enum Align {
+    Center,
+    Top,
+    Bottom,
+}
+
+@derive(Copy, Eq, Show)
+pub enum Role {
+    Title,
+    Accent,
+    Accent2,
+    Label,
+    Value,
+    Dim,
+    Ok,
+    Warn,
+    Err,
+    Rule,
+    Selected,
+    Badge,
+}
+
+@derive(Eq, Show)
+pub struct Palette {
+    pub title: str
+    pub accent: str
+    pub accent2: str
+    pub label: str
+    pub value: str
+    pub dim: str
+    pub ok: str
+    pub warn: str
+    pub err: str
+    pub rule: str
+    pub selected: str
+    pub badge: str
+}
+
+@derive(Eq, Show)
+pub struct Draft {
+    pub header: str
+    pub cwd: str
+    pub tagline: str
+    pub section: str
+    pub body: Vec<str>
+    pub composer_left: str
+    pub composer_right: str
+    pub composer_role: Role
+    pub prompt: str
+    pub offset: u64
+    pub hint: str
+    pub footer_right: str
+    pub align: Align
+}
+
+@derive(Copy, Eq, Show)
+pub enum Mode {
+    Insert,
+    Normal,
+}
+
+@derive(Eq, Show)
+pub enum Key {
+    Char { ch: u32 },
+    Ctrl { ch: u32 },
+    Enter,
+    Backspace,
+    Delete,
+    Tab,
+    Escape,
+    Up,
+    Down,
+    Left,
+    Right,
+    Home,
+    End,
+    PageUp,
+    PageDown,
+    ClearLine,
+    Interrupt,
+    Resized,
+    Dead,
+    Ignored,
+}
+
+@derive(Eq, Show)
+pub enum View {
+    Home,
+    Help,
+    Theme,
+    Fleet,
+    Status,
+    Settings,
+    Output { title: str },
+}
+
+pub fn View.title(v: View) -> str {
+    match v {
+        .Home => "Home",
+        .Help => "Help",
+        .Theme => "Theme",
+        .Fleet => "Fleet",
+        .Status => "Status",
+        .Settings => "Settings",
+        .Output { title } => title.clone(),
+    }
+}
+
+pub fn View.align(v: View) -> Align {
+    match v {
+        .Home => .Center,
+        .Help | .Theme | .Settings => .Center,
+        .Fleet | .Status | .Output { .. } => .Top,
+    }
+}
+
+@derive(Eq, Show)
+pub struct Editor {
+    pub text: str
+    pub cursor: u64
+}
+
+pub fn editor_new() -> Editor {
+    Editor { text: "", cursor: 0u64 }
+}
+
+@derive(Eq, Show)
+pub enum Resolved {
+    Empty,
+    Help,
+    Exit,
+    Home,
+    List { filter: Option<str> },
+    Debug { toggle: Option<bool> },
+    Theme { choice: Option<str> },
+    Converse { raw: str },
+    Run { action: terminal_jarvis.cli.Action, options: terminal_jarvis.cli.Options },
+    Error { message: str },
+}
+
+pub struct TuiState {
+    pub theme_name: str
+    pub palette: Palette
+    pub body: Vec<str>
+    pub view: View
+    pub history: Vec<str>
+    pub offset: u64
+    pub align: Align
+    pub options: terminal_jarvis.cli.Options
+    pub debug: bool
+    pub hint: str
+    pub active_harness: str
+    pub last_size: Size
+    pub last_painted: Option<Size>
+    pub in_viewport: bool
+    pub picker_shown: bool
+    pub editor: Editor
+    pub mode: Mode
+}

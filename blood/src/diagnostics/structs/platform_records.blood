@@ -1,0 +1,59 @@
+namespace terminal_jarvis.diagnostics
+
+pub fn collect_platform_records(input: DiagnosticInput) -> (Vec<Record>, bool) {
+    let os_v = allowed_value(input.platform.os, ["linux", "macos", "windows"])
+    let arch_v = allowed_value(input.platform.arch, ["x86_64", "aarch64"])
+    let libc_v = allowed_value(input.platform.libc, ["gnu", "n/a"])
+    let target_ok = platform_supported(input)
+    let records: Vec<Record> = [
+        platform_fact("platform.os", os_v),
+        platform_fact("platform.arch", arch_v),
+        platform_fact("platform.libc", libc_v),
+        platform_shell_record(input),
+        platform_wsl_record(input),
+    ]
+    let target_rec = Record.new(
+        "platform.target",
+        if target_ok { .Ready } else { .Unsupported },
+        if target_ok { .Info } else { .Error },
+        platform_target_name(input),
+    )
+    if !target_ok {
+        target_rec = target_rec.with_action("use a supported native target")
+    }
+    records.push(move target_rec)
+    (records, target_ok)
+}
+
+priv fn platform_fact(key: str, value: Option<str>) -> Record {
+    match value {
+        .Some(v) => Record.new(key, .Ready, .Info, v),
+        .None => Record.new(key, .Unsupported, .Error, "other").with_action("use a supported native target"),
+    }
+}
+
+priv fn platform_shell_record(input: DiagnosticInput) -> Record {
+    let name = if input.platform.os == "windows" { "COMSPEC" } else { "SHELL" }
+    let state = input.environment.state(name)
+    let value = if state == .Present {
+        match input.environment.text(name) {
+            .Some(v) => {
+                let fname = file_name_of(v)
+                if fname.is_empty() { "unknown" } else { clean(fname) }
+            }
+            .None => "unknown",
+        }
+    } else {
+        state.as_str()
+    }
+    let sev: Severity = if state == .Present { .Info } else { .Warning }
+    Record.new("platform.shell", state.to_code(), sev, value)
+}
+
+priv fn platform_wsl_record(input: DiagnosticInput) -> Record {
+    match input.platform.wsl {
+        "no" | "wsl2" => Record.new("platform.wsl", .Ready, .Info, input.platform.wsl),
+        "wsl1-or-unknown" => Record.new("platform.wsl", .Unsupported, .Error, "wsl1-or-unknown"),
+        _ => Record.new("platform.wsl", .Malformed, .Error, "unknown"),
+    }
+}

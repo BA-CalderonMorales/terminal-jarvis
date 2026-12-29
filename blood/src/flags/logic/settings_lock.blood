@@ -1,0 +1,48 @@
+namespace terminal_jarvis.flags
+
+priv const LOCK_WAIT_NS: u64 = 2_000_000_000u64
+priv const LOCK_STALE_NS: i64 = 30_000_000_000i64
+priv const LOCK_POLL_MS: i64 = 20i64
+
+priv fn lock_is_stale(path: str, stale_ns: i64) -> bool needs { std.sys.Fs, std.sys.Clock } {
+    let st = try { std.sys.Fs.stat(path)? } catch { _ => return false }
+    let now = std.sys.Clock.wall()
+    (now.ns - st.modified.ns) > stale_ns
+}
+
+pub fn acquire_lock(file: str, wait_ns: u64, stale_ns: i64) -> str needs { std.sys.Fs, std.sys.Clock } fails { terminal_jarvis.contracts.Error } {
+    let lock_path = "${file}.lock"
+    let start = std.sys.Clock.now()
+    loop {
+        let opened = try {
+            let fd = std.sys.Fs.open(lock_path, std.sys.OpenHow.CreateNew)?
+            let _ = try { std.sys.Fs.close(move fd)? } catch { _ => () }
+            true
+        } catch {
+            e => {
+                if e.kind != .Exists {
+                    fail terminal_jarvis.contracts.err("$e")
+                }
+                false
+            }
+        }
+        if opened {
+            return lock_path
+        }
+        if lock_is_stale(lock_path, stale_ns) {
+            let _ = try { std.sys.Fs.remove(lock_path)? } catch { _ => () }
+            continue
+        }
+        if (std.sys.Clock.now() - start) >= wait_ns {
+            fail terminal_jarvis.contracts.err("${lock_path} is held by another writer")
+        }
+        std.sys.Clock.sleep(std.time.millis(LOCK_POLL_MS))
+    }
+}
+
+pub fn release_lock(lock_path: str) needs { std.sys.Fs } {
+    let _ = try { std.sys.Fs.remove(lock_path)? } catch { _ => () }
+}
+
+pub fn default_lock_wait_ns() -> u64 { LOCK_WAIT_NS }
+pub fn default_lock_stale_ns() -> i64 { LOCK_STALE_NS }

@@ -1,0 +1,99 @@
+namespace terminal_jarvis.cli
+
+pub fn fields_field(label: str, value: str, width: u64) -> Vec<str> {
+    let pad_to = 10u64
+    let pad = "  ${pad_right(label, pad_to)} "
+    fields_section(pad, value, width)
+}
+
+pub fn fields_section(pad: str, text: str, width: u64) -> Vec<str> {
+    let plen = display_width(pad)
+    let indent = repeat_char(" ", plen)
+    let avail = if width > plen { width - plen } else { 0u64 }
+    let lines = wrap_text(text, avail)
+    let out: Vec<str> = Vec.new()
+    let i: u64 = 0u64
+    for ln in lines {
+        if i == 0u64 {
+            out.push("${pad}${ln}")
+        } else {
+            out.push("${indent}${ln}")
+        }
+        i = i + 1u64
+    }
+    out
+}
+
+pub fn gate_out_disabled_status(style: Style, available: str, width: u64) -> str {
+    if style.plain {
+        return "gate: disabled\navailable: ${available}\n"
+    }
+    let lines: Vec<str> = ["Security gate", ""]
+    for ln in fields_field("status", "disabled", width) { lines.push(ln.clone()) }
+    for ln in fields_field("available", available, width) { lines.push(ln.clone()) }
+    std.text.join(lines, "\n")
+}
+
+pub fn gate_out_configured(style: Style, gate: terminal_jarvis.gates.Gate, source: str, binary: str, width: u64) -> str {
+    let cmd = "${gate.binary} ${std.text.join(gate.args, " ")}"
+    if style.plain {
+        return "gate: ${gate.name} (${source})\nbinary: ${binary}\ncommand: ${cmd}\n"
+    }
+    let lines: Vec<str> = ["${gate.display} (${gate.name})"]
+    for ln in fields_section("", gate.description, width) { lines.push(ln.clone()) }
+    lines.push("")
+    for ln in fields_field("status", "enabled", width) { lines.push(ln.clone()) }
+    for ln in fields_field("source", source, width) { lines.push(ln.clone()) }
+    for ln in fields_field("binary", binary, width) { lines.push(ln.clone()) }
+    for ln in fields_field("command", cmd, width) { lines.push(ln.clone()) }
+    std.text.join(lines, "\n")
+}
+
+pub fn gate_out_list(style: Style, available: Vec<terminal_jarvis.gates.Gate>, width: u64) -> str {
+    if style.plain {
+        let out = ""
+        for g in available {
+            out.push("${g.name} - ${g.description}\n")
+        }
+        return out
+    }
+    let sections: Vec<str> = Vec.new()
+    for g in available {
+        let lines: Vec<str> = ["${g.display} (${g.name})"]
+        for ln in fields_section("", g.description, width) { lines.push(ln.clone()) }
+        sections.push(std.text.join(lines, "\n"))
+    }
+    std.text.join(sections, "\n\n")
+}
+
+pub fn gate_out_enabled(style: Style, name: str, width: u64) -> str {
+    if style.plain {
+        return "gate '${name}' enabled; harness commands will scan before execution\n"
+    }
+    let lines: Vec<str> = [style.success("Security gate enabled"), ""]
+    for ln in fields_field("gate", name, width) { lines.push(ln.clone()) }
+    for ln in fields_field("status", "active", width) { lines.push(ln.clone()) }
+    std.text.join(lines, "\n")
+}
+
+pub fn gate_out_disabled(style: Style, width: u64) -> str {
+    if style.plain {
+        return "gate: disabled\n"
+    }
+    let lines: Vec<str> = [style.success("Security gate disabled"), ""]
+    for ln in fields_field("status", "disabled", width) { lines.push(ln.clone()) }
+    std.text.join(lines, "\n")
+}
+
+pub fn gate_out_run_result(style: Style, name: str, code: i32, body: str) -> str {
+    let label = if code == 0i32 { "passed" } else { "blocked" }
+    if style.plain {
+        return "gate '${name}' ${label}\n${body}\n"
+    }
+    let title = if code == 0i32 {
+        style.success("Security gate '${name}' passed")
+    } else {
+        style.warning("Security gate '${name}' blocked execution")
+    }
+    "${title}\n\n${body}\n"
+}

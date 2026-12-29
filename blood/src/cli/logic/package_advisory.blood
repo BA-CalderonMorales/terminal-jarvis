@@ -1,0 +1,65 @@
+namespace terminal_jarvis.cli
+
+pub fn package_advisory_check(harness: terminal_jarvis.contracts.Harness, plan: terminal_jarvis.contracts.CapabilityPlan, options: Options, home: str) needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Process, std.sys.Stdio } fails { Failure } {
+    let is_life = plan.capability == .Download || plan.capability == .Update
+    if !is_life || options.dry_run {
+        return ()
+    }
+    let gate_on = try {
+        terminal_jarvis.gates.selected(home)?.is_some()
+    } catch {
+        terminal_jarvis.contracts.Error { message } => fail fail_state("gate_state_unreadable", message, "run `terminal-jarvis gate status`"),
+    }
+    let verb = if plan.capability == .Download { "installing" } else { "updating" }
+    let pkg = match plan.package {
+        .Some(p) => p,
+        .None => {
+            let tail = if gate_on {
+                "uses a custom installer that cannot be pre-scanned; continuing"
+            } else {
+                "runs without a vulnerability check; `terminal-jarvis gate enable trivy` scans installs"
+            }
+            std.sys.Stdio.eprintln("warning: ${harness.name}'s ${verb} ${tail}")
+            return ()
+        }
+    }
+    if !gate_on {
+        std.sys.Stdio.eprintln("warning: ${verb} ${harness.name} without a vulnerability check; `terminal-jarvis gate enable trivy` scans installs")
+        return ()
+    }
+    if options.narrate {
+        std.sys.Stdio.eprintln("checking ${pkg} for known vulnerabilities ...")
+    } else {
+        let _ = try { std.sys.Stdio.write_err_bytes("package check ...")? } catch { std.sys.IoError { .. } => () }
+    }
+    match terminal_jarvis.security.package_check(pkg) {
+        .None => {
+            if !options.narrate { std.sys.Stdio.eprintln("\rpackage check: skipped  ") }
+            std.sys.Stdio.eprintln("warning: cannot pre-check ${pkg} (npm and trivy must be on PATH); continuing without a package scan")
+        }
+        .Some(v) if v.clean => {
+            if options.narrate {
+                std.sys.Stdio.eprintln("no HIGH/CRITICAL findings for ${pkg}")
+            } else {
+                std.sys.Stdio.eprintln("\rpackage check: clean    ")
+            }
+        }
+        .Some(v) => {
+            std.sys.Stdio.eprintln("HIGH/CRITICAL findings for ${pkg} before ${verb}:\n${v.detail}")
+            let token = "package-${plan.capability.as_str()}:${harness.name}"
+            if options.confirm is .Some(actual) {
+                if actual == token { return () }
+                fail fail_safety("package_check_requires_confirm", "noninteractive install needs --no-input --confirm=${token}", "review the findings, then pass --no-input --confirm=${token}")
+            }
+            if options.no_input || !std.sys.Stdio.is_tty(0i32) {
+                fail fail_safety("package_check_requires_confirm", "noninteractive install needs --no-input --confirm=${token}", "review the findings, then pass --no-input --confirm=${token}")
+            }
+            let _ = try { std.sys.Stdio.write_err_bytes("Continue ${verb} ${pkg} anyway? [y/N] ")? } catch { std.sys.IoError { .. } => () }
+            let answer = read_stdin_line()?
+            let norm = terminal_jarvis.context.ascii_lower(answer.trim())
+            if norm != "y" && norm != "yes" {
+                fail fail_safety("package_check_declined", "download of ${pkg} aborted by the vulnerability check", "review the findings, then retry with --confirm")
+            }
+        }
+    }
+}

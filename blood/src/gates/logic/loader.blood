@@ -1,0 +1,77 @@
+namespace terminal_jarvis.gates
+
+@derive(Eq, Show)
+pub struct Gate {
+    pub name: str
+    pub display: str
+    pub description: str
+    pub binary: str
+    pub args: Vec<str>
+    pub install_hint: str
+}
+
+priv fn configured_root() -> bool needs { std.sys.Env } {
+    match std.sys.Env.var(terminal_jarvis.context.ENV_GATES) {
+        .Some(v) => !v.is_empty(),
+        .None => false,
+    }
+}
+
+pub fn load(root: str) -> Vec<Gate> needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { terminal_jarvis.contracts.Error } {
+    if root == terminal_jarvis.context.EMBEDDED_GATES || !terminal_jarvis.context.is_dir(root) {
+        if configured_root() {
+            fail terminal_jarvis.contracts.err("gate catalog missing at ${root}; fix TERMINAL_JARVIS_GATES or unset it for bundled gates")
+        }
+        let gates: Vec<Gate> = Vec.new()
+        if parse_gate(EMBEDDED_TRIVY)? is .Some(g) {
+            gates.push(move g)
+        }
+        return gates
+    }
+    let entries = try {
+        std.sys.Fs.list(root)?
+    } catch {
+        std.sys.IoError { .. } => fail terminal_jarvis.contracts.err("cannot list gates directory ${root}"),
+    }
+    let dirs: Vec<str> = Vec.new()
+    for e in entries {
+        if e.kind == .Dir {
+            dirs.push(std.path.join(root, e.name))
+        }
+    }
+    dirs.sort()
+    let gates: Vec<Gate> = Vec.new()
+    for dir in dirs {
+        let p = std.path.join(dir, "index.toml")
+        let data = try {
+            std.sys.Fs.read_text(p)?
+        } catch {
+            std.sys.IoError { .. } => fail terminal_jarvis.contracts.err("cannot read ${p}"),
+            std.Malformed { .. } => fail terminal_jarvis.contracts.err("invalid UTF-8 in ${p}"),
+        }
+        if parse_gate(data)? is .Some(g) {
+            gates.push(move g)
+        }
+    }
+    if gates.is_empty() {
+        fail terminal_jarvis.contracts.err("gate catalog is empty")
+    }
+    gates
+}
+
+pub fn parse_gate(data: str) -> Option<Gate> needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { terminal_jarvis.contracts.Error } {
+    let fields = terminal_jarvis.catalog.parse_fields(data)?
+    if terminal_jarvis.catalog.field_optional_string(fields, "flag")? is .Some(flag_name) {
+        if !flag_admitted(flag_name)? {
+            return .None
+        }
+    }
+    .Some(Gate {
+        name: terminal_jarvis.catalog.field_string(fields, "name")?,
+        display: terminal_jarvis.catalog.field_string(fields, "display")?,
+        description: terminal_jarvis.catalog.field_string(fields, "description")?,
+        binary: terminal_jarvis.catalog.field_string(fields, "binary")?,
+        args: terminal_jarvis.catalog.field_list(fields, "args")?,
+        install_hint: terminal_jarvis.catalog.field_string(fields, "install_hint")?,
+    })
+}

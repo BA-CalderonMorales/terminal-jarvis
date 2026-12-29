@@ -1,0 +1,19 @@
+// Public face of the tui domain.
+namespace terminal_jarvis.tui
+
+pub fn tui_guard(plain: bool, stdin_tty: bool, stdout_tty: bool) fails { terminal_jarvis.contracts.Error } {
+    if !stdin_tty || !stdout_tty {
+        fail terminal_jarvis.contracts.err("the tui requires an interactive terminal; use headless commands instead")
+    }
+    if plain {
+        fail terminal_jarvis.contracts.err("the tui cannot run with --plain; drop the flag and run again")
+    }
+}
+
+pub fn run(catalog_root: str, state_home: str, plain: bool, harnesses: Vec<terminal_jarvis.contracts.Harness>) -> (i32, str) needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Process, std.sys.Stdio, std.sys.Tty, std.sys.Poll } fails { terminal_jarvis.contracts.Error } {
+    tui_guard(plain, std.sys.Stdio.is_tty(0i32), std.sys.Stdio.is_tty(1i32))?
+    let opts = terminal_jarvis.cli.default_options()
+    opts.narrate = false
+    shell_run(harnesses, catalog_root, state_home, opts)
+    (0i32, "")
+}

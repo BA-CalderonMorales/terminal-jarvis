@@ -1,0 +1,127 @@
+namespace terminal_jarvis.cli
+
+priv fn support_order() -> Vec<terminal_jarvis.contracts.SupportState> {
+    [
+        .Verified,
+        .Expected,
+        .Manual,
+        .Stub,
+        .Unsupported,
+        .Unknown,
+        .Disabled,
+    ]
+}
+
+pub fn json_supports(h: terminal_jarvis.contracts.Harness) -> str {
+    let pairs: Vec<str> = Vec.new()
+    for state in support_order() {
+        let count: u64 = 0u64
+        for p in h.capabilities {
+            if p.support == state {
+                count = count + 1u64
+            }
+        }
+        if count > 0u64 {
+            pairs.push("\"${state.as_str()}\":${count}")
+        }
+    }
+    "\"support\":{${std.text.join(pairs, ",")}}"
+}
+
+priv fn json_words(cmd: terminal_jarvis.contracts.CommandPlan) -> str {
+    let parts: Vec<str> = ["\"${json_escape(cmd.command)}\""]
+    for a in cmd.args {
+        parts.push("\"${json_escape(a)}\"")
+    }
+    std.text.join(parts, ",")
+}
+
+priv fn json_cap_truth(p: terminal_jarvis.contracts.CapabilityPlan) -> str {
+    let plats: Vec<str> = Vec.new()
+    for pl in p.platforms {
+        plats.push("\"${json_escape(pl)}\"")
+    }
+    let net_s = if p.network { "true" } else { "false" }
+    "\"support\":\"${p.support.as_str()}\",\"evidence\":\"${p.evidence.as_str()}\",\"effect\":\"${p.effect.as_str()}\",\"network\":${net_s},\"interaction\":\"${p.interaction.as_str()}\",\"platforms\":[${std.text.join(plats, ",")}]"
+}
+
+pub fn json_capability(p: terminal_jarvis.contracts.CapabilityPlan) -> str {
+    let pkg = match p.package {
+        .Some(v) => "\"${json_escape(v)}\"",
+        .None => "null",
+    }
+    let uninst = match p.uninstall {
+        .Some(u) => "[${json_words(u)}]",
+        .None => "null",
+    }
+    "{\"capability\":\"${p.capability.as_str()}\",\"summary\":\"${json_escape(p.summary)}\",${json_cap_truth(p)},\"command\":[${json_words(p.command)}],\"command_line\":\"${json_escape(p.command.render())}\",\"executable\":\"${json_escape(p.executable)}\",\"source\":\"${json_escape(p.source)}\",\"verified_at\":\"${json_escape(p.verified_at)}\",\"package\":${pkg},\"uninstall\":${uninst}}"
+}
+
+pub fn json_plan_fields(p: terminal_jarvis.contracts.CapabilityPlan) -> str {
+    "${json_cap_truth(p)},\"command\":[${json_words(p.command)}],\"command_line\":\"${json_escape(p.command.render())}\",\"executable\":\"${json_escape(p.executable)}\""
+}
+
+pub fn json_harness_summary(h: terminal_jarvis.contracts.Harness) -> str {
+    let names: Vec<str> = Vec.new()
+    for p in h.capabilities {
+        names.push("\"${p.capability.as_str()}\"")
+    }
+    "{\"name\":\"${json_escape(h.name)}\",\"display\":\"${json_escape(h.display)}\",\"description\":\"${json_escape(h.description)}\",\"binary\":\"${json_escape(h.binary)}\",${json_supports(h)},\"capabilities\":[${std.text.join(names, ",")}]}"
+}
+
+pub fn json_harness_detail(h: terminal_jarvis.contracts.Harness) -> str {
+    let caps: Vec<str> = Vec.new()
+    for p in h.capabilities {
+        caps.push(json_capability(p))
+    }
+    "{\"name\":\"${json_escape(h.name)}\",\"display\":\"${json_escape(h.display)}\",\"description\":\"${json_escape(h.description)}\",\"binary\":\"${json_escape(h.binary)}\",\"setup\":\"${json_escape(h.setup_hint())}\",${json_supports(h)},\"capabilities\":[${std.text.join(caps, ",")}]}"
+}
+
+pub fn json_catalog_document(action: Action, harnesses: Vec<terminal_jarvis.contracts.Harness>, home: str, style: Style, term_w: u64) -> Option<str> needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    match action {
+        .List => {
+            let today = terminal_jarvis.catalog.today_utc()
+            let text = output_list(style, harnesses, today, term_w)
+            let items: Vec<str> = Vec.new()
+            for h in harnesses {
+                items.push(json_harness_summary(h))
+            }
+            .Some(json_envelope("list", 0i32, "{\"text\":\"${json_escape(text)}\",\"harnesses\":[${std.text.join(items, ",")}]}"))
+        }
+        .Graveyard => {
+            let today = terminal_jarvis.catalog.today_utc()
+            let text = output_graveyard(style, harnesses, today, term_w)
+            let items: Vec<str> = Vec.new()
+            for h in harnesses {
+                if h.sunset is .Some(s) {
+                    let st = if s.state(today) == .Done { "retired" } else { "scheduled" }
+                    let on_path = if terminal_jarvis.security.command_on_path(h.binary) { "true" } else { "false" }
+                    let repl = match s.replaced_by {
+                        .Some(r) => "\"${json_escape(r)}\"",
+                        .None => "null",
+                    }
+                    items.push("{\"name\":\"${json_escape(h.name)}\",\"state\":\"${st}\",\"display\":\"${json_escape(h.display)}\",\"binary\":\"${json_escape(h.binary)}\",\"binary_on_path\":${on_path},\"sunset\":{\"at\":\"${json_escape(s.at)}\",\"note\":\"${json_escape(s.note)}\",\"replaced_by\":${repl}}}")
+                }
+            }
+            .Some(json_envelope("graveyard", 0i32, "{\"text\":\"${json_escape(text)}\",\"total\":${harnesses.len()},\"retired\":[${std.text.join(items, ",")}]}"))
+        }
+        .Show { harness } => {
+            let name = try { active_or_arg(harness, home)? } catch { Failure { .. } => return .None }
+            let h = try { find_harness(harnesses, name)? } catch { Failure { .. } => return .None }
+            let text = output_show(style, h, term_w)
+            .Some(json_envelope("show", 0i32, "{\"text\":\"${json_escape(text)}\",\"harness\":${json_harness_detail(h)}}"))
+        }
+        .Plan { harness, capability } => {
+            let name = try { active_or_arg(harness, home)? } catch { Failure { .. } => return .None }
+            let h = try { find_harness(harnesses, name)? } catch { Failure { .. } => return .None }
+            let text = output_plan(style, h, capability, terminal_jarvis.catalog.today_utc(), term_w)
+            let target = "\"harness\":\"${json_escape(h.name)}\",\"capability\":\"${capability.as_str()}\""
+            let body = match h.plan(capability) {
+                .Some(p) => "${target},${json_plan_fields(p)}",
+                .None => target,
+            }
+            .Some(json_envelope("plan", 0i32, "{\"text\":\"${json_escape(text)}\",${body}}"))
+        }
+        _ => .None,
+    }
+}

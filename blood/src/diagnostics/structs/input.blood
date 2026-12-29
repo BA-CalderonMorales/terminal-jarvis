@@ -1,0 +1,49 @@
+namespace terminal_jarvis.diagnostics
+
+@derive(Eq, Show)
+pub struct PlatformInput {
+    pub os: str
+    pub arch: str
+    pub libc: str
+    pub wsl: str
+}
+
+@derive(Eq, Show)
+pub struct HarnessInput {
+    pub name: str
+    pub binary: str
+    pub env_mode: terminal_jarvis.contracts.EnvMode
+    pub env: Vec<str>
+    pub support: Vec<(str, str, bool)>
+    pub version: Option<(str, Vec<str>)>
+    pub retirement: Option<terminal_jarvis.contracts.SunsetState>
+}
+
+@derive(Eq, Show)
+pub struct RuntimeInput {
+    pub gate: str
+    pub stdout_tty: bool
+    pub stderr_tty: bool
+    pub color: bool
+    pub width: u64
+    pub update_route: str
+    pub checksum: str
+    pub probes: bool
+}
+
+pub struct DiagnosticInput {
+    pub version: str
+    pub executable: Option<str>
+    pub catalog: str
+    pub home: str
+    pub config: str
+    pub home_prefix: Option<str>
+    pub temp_prefix: Option<str>
+    pub active_harness: Option<str>
+    pub harnesses: Vec<HarnessInput>
+    pub platform: PlatformInput
+    pub environment: Environment
+    pub runtime: RuntimeInput
+    pub now_ns: i64
+    pub stale_after_ns: i64
+}

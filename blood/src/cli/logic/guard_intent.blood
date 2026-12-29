@@ -1,0 +1,40 @@
+namespace terminal_jarvis.cli
+
+pub fn guard_intent_check(harness: terminal_jarvis.contracts.Harness, plan: terminal_jarvis.contracts.CapabilityPlan, extra: Vec<str>, options: Options, explicit: bool, terminal: bool, term_w: u64) needs { std.sys.Env, std.sys.Clock, std.sys.Stdio } fails { Failure } {
+    if plan.effect == .ReadOnly {
+        guard_reject_irrelevant(options)?
+        return ()
+    }
+    if options.dry_run {
+        return ()
+    }
+    if plan.interaction == .Interactive && !terminal {
+        fail fail_safety(
+            "interactive_terminal_required",
+            "interactive capability requires a terminal and cannot run in noninteractive automation",
+            "review `terminal-jarvis plan ${harness.name} ${plan.capability.as_str()}` and run it from a terminal",
+        )
+    }
+    if plan.effect == .Dangerous && (!explicit || !options.allow_dangerous) {
+        fail fail_safety(
+            "dangerous_opt_in_required",
+            "dangerous execution requires an explicit harness/capability and --allow-dangerous",
+            "review `terminal-jarvis plan ${harness.name} ${plan.capability.as_str()}`",
+        )
+    }
+    if plan.interaction == .Interactive {
+        return ()
+    }
+    let token = "${plan.capability.as_str()}:${harness.name}"
+    if options.confirm is .Some(actual) {
+        if actual == token && (terminal || options.no_input) {
+            return ()
+        }
+        fail guard_confirm_error(token)
+    }
+    if options.no_input || !terminal {
+        fail guard_confirm_error(token)
+    }
+    let lead = confirm_lead_on(options, harness, plan, extra, terminal_jarvis.catalog.today_utc(), term_w)
+    ask_in_terminal(lead, token, guard_default_yes(token), term_w)?
+}

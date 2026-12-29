@@ -1,0 +1,50 @@
+namespace terminal_jarvis.runtime
+
+test "classify handles blank declared and inferred levels" {
+    assert classify("") == ""
+    assert classify("   ") == ""
+    assert classify("ERROR: boom") == "ERROR boom"
+    assert classify("warn| care") == "WARN  care"
+    assert classify("info starting") == "INFO  starting"
+    assert classify("something failed hard") == "ERROR something failed hard"
+    assert classify("this is deprecated") == "WARN  this is deprecated"
+    assert classify("all good") == "INFO  all good"
+}
+
+test "exit_code maps code signal and unknown" {
+    assert exit_code(.Code { code: 0u8 }) == 0i32
+    assert exit_code(.Code { code: 42u8 }) == 42i32
+    assert exit_code(.Signal { number: 15u8 }) == 143i32
+    assert exit_code(.Unknown) == 1i32
+}
+
+test "spawn_program streams stdout and stderr lines" {
+    provide { std.sys.Host } {
+        let lines: Vec<str> = Vec.new()
+        let plan = terminal_jarvis.contracts.CapabilityPlan {
+            capability: .Version,
+            summary: "echo",
+            command: terminal_jarvis.contracts.CommandPlan.new("/bin/sh", ["-c", "echo out1; echo err1 >&2; echo out2"]),
+            support: .Expected,
+            evidence: .Deterministic,
+            effect: .ReadOnly,
+            network: false,
+            interaction: .Noninteractive,
+            platforms: [],
+            executable: "/bin/sh",
+            source: "test",
+            verified_at: "2026-07-17T00:00:00Z",
+            package: .None,
+            uninstall: .None,
+        }
+        let code = run_streaming_collect(plan, [], mut lines)?
+        assert code == 0i32
+        assert lines.contains("out1")
+        assert lines.contains("out2")
+        assert lines.contains("err1")
+
+        let (ccode, text) = run_command_text(plan, [], true)?
+        assert ccode == 0i32
+        assert text.contains("out1") && text.contains("err1")
+    }
+}

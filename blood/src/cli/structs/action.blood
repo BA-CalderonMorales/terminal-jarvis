@@ -1,0 +1,67 @@
+namespace terminal_jarvis.cli
+
+@derive(Copy, Eq, Show)
+pub enum OutputMode {
+    Rich,
+    Plain,
+    Json,
+}
+
+@derive(Eq, Show)
+pub struct Options {
+    pub output: OutputMode
+    pub no_color: bool
+    pub verbose: bool
+    pub dry_run: bool
+    pub no_input: bool
+    pub confirm: Option<str>
+    pub allow_dangerous: bool
+    pub narrate: bool
+}
+
+pub fn default_options() -> Options {
+    Options {
+        output: .Rich,
+        no_color: false,
+        verbose: false,
+        dry_run: false,
+        no_input: false,
+        confirm: .None,
+        allow_dangerous: false,
+        narrate: true,
+    }
+}
+
+@derive(Eq, Show)
+pub enum Action {
+    Help,
+    CommandHelp { command: str },
+    List,
+    Graveyard,
+    Check,
+    Tui,
+    Current,
+    Version { verbose: bool },
+    Use { harness: str },
+    Show { harness: Option<str> },
+    Plan { harness: Option<str>, capability: terminal_jarvis.contracts.Capability },
+    Run { args: Vec<str> },
+    Direct { harness: str, extra: Vec<str> },
+    Install { harness: Option<str> },
+    Uninstall { harness: Option<str> },
+    SelfUpdate { dry_run: bool },
+    Update { harness: Option<str> },
+    Auth { args: Vec<str> },
+    Config { args: Vec<str> },
+    Cache { args: Vec<str> },
+    Security { args: Vec<str> },
+    Gate { args: Vec<str> },
+    Settings { args: Vec<str> },
+    Legacy { command: str },
+}
+
+@derive(Eq, Show)
+pub struct Parsed {
+    pub action: Action
+    pub options: Options
+}

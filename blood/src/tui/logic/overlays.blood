@@ -1,0 +1,85 @@
+namespace terminal_jarvis.tui
+
+pub fn open_command_palette(mut state: TuiState) -> Option<str> needs { std.sys.Env, std.sys.Stdio, std.sys.Tty, std.sys.Poll } {
+    let items: Vec<(str, str)> = [
+        ("list", "Open the numbered fleet picker"),
+        ("status", "Show harness readiness dashboard"),
+        ("graveyard", "List retired harnesses and successors"),
+        ("settings", "Toggle optional features and Labs flags"),
+        ("gate status", "Check security gate status"),
+        ("gate enable trivy", "Enable the Trivy security gate"),
+        ("gate disable", "Disable the security gate"),
+        ("config show", "Inspect local config paths"),
+        ("cache status", "Check wrapper cache status"),
+        ("version", "Show version and distribution"),
+        ("theme", "List or switch color themes"),
+        ("home", "Return to the Command Center home"),
+        ("help", "Show keys and command reference"),
+        ("quit", "Leave Terminal Jarvis"),
+    ]
+    let sel: u64 = 0u64
+    loop {
+        let sz = term_size()
+        let inner = sz.inner_cols()
+        let body: Vec<str> = [centered_section(state.palette, "Command Palette", .Accent2, inner), ""]
+        let i: u64 = 0u64
+        for it in items {
+            let line = "  ${terminal_jarvis.cli.pad_right(it.0, 20u64)}  ${it.1}"
+            if i == sel {
+                body.push(paint(state.palette, .Selected, pad_cells(line, inner)))
+            } else {
+                body.push(line)
+            }
+            i = i + 1u64
+        }
+        body.push("")
+        body.push(center_line(paint(state.palette, .Dim, "↑/↓ move · enter run · esc cancel"), inner))
+        let draft = Draft {
+            header: paint(state.palette, .Title, "Terminal Jarvis"),
+            cwd: "",
+            tagline: state.theme_name.clone(),
+            section: "Palette",
+            body,
+            composer_left: paint(state.palette, .Accent2, "palette"),
+            composer_right: "",
+            composer_role: .Accent2,
+            prompt: paint(state.palette, .Accent2, "› "),
+            offset: 0u64,
+            hint: "↑/↓ move · enter run · esc cancel",
+            footer_right: "",
+            align: .Center,
+        }
+        let frame = paint_frame(sz, draft, state.palette)
+        let (settled, lp) = paint_parked(frame, sz, 3u64, state.last_painted)
+        state.last_painted = lp
+        state.last_size = sz
+        write_stdout(settled)
+        match read_key_polled(state.last_size) {
+            .Up | .Char { ch: 0x6Bu32 } => { if sel > 0u64 { sel = sel - 1u64 } }
+            .Down | .Char { ch: 0x6Au32 } => { if sel + 1u64 < items.len() { sel = sel + 1u64 } }
+            .Enter => return .Some(items[sel].0.clone()),
+            .Escape | .Interrupt | .Dead => return .None,
+            .Resized => (),
+            _ => (),
+        }
+    }
+}
+
+pub fn render_settings_lines(state_home: str, inner: u64, palette: Palette) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Stdio } {
+    let all: Vec<terminal_jarvis.flags.Resolved> = try {
+        terminal_jarvis.flags.resolve_all(state_home)?
+    } catch {
+        terminal_jarvis.contracts.Error { .. } => return [center_line(paint(palette, .Warn, "Could not load settings registry."), inner)],
+    }
+    if all.is_empty() {
+        return [center_line(paint(palette, .Dim, "No optional features yet."), inner)]
+    }
+    let lines: Vec<str> = [centered_section(palette, "Settings", .Accent, inner), ""]
+    for row in all {
+        let chip = if row.enabled { paint(palette, .Ok, "[on ]") } else { paint(palette, .Dim, "[off]") }
+        lines.push("  ${chip}  ${row.flag.name}  ${paint(palette, .Dim, row.flag.description)}")
+    }
+    lines.push("")
+    lines.push(center_line(paint(palette, .Dim, "use: settings set <flag> on|off · settings reset <flag>"), inner))
+    lines
+}

@@ -1,0 +1,8 @@
+namespace terminal_jarvis.gates
+
+pub fn flag_admitted(flag_name: str) -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { terminal_jarvis.contracts.Error } {
+    if !terminal_jarvis.flags.is_declared(flag_name) {
+        fail terminal_jarvis.contracts.err("gate names unknown flag '${flag_name}'")
+    }
+    terminal_jarvis.flags.enabled(flag_name)
+}

@@ -1,0 +1,6 @@
+// Public face of the diagnostics domain.
+namespace terminal_jarvis.diagnostics
+
+pub fn is_valid_width(width: u64) -> bool {
+    width >= 40u64 && width <= 120u64
+}

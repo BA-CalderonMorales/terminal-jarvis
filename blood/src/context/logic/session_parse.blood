@@ -1,0 +1,42 @@
+namespace terminal_jarvis.context
+
+@derive(Copy, Eq, Show)
+pub enum ParseError {
+    Malformed,
+    Conflicting,
+}
+
+pub fn parse_session(data: str) -> Option<str> fails { ParseError } {
+    let values: Vec<str> = Vec.new()
+    for raw in data.lines() {
+        let line = raw.trim()
+        if line.is_empty() || line.starts_with("#") {
+            continue
+        }
+        let eq = try { line.find("=")? } catch { _ => fail .Malformed }
+        let key: view str = line[0..eq]
+        let rest: view str = line[(eq + 1u64)..line.len()]
+        if key.trim() != "active_harness" {
+            fail .Malformed
+        }
+        let val = rest.trim()
+        if val.len() < 2u64 || !val.starts_with("\"") || !val.ends_with("\"") {
+            fail .Malformed
+        }
+        let inner: view str = val[1u64..(val.len() - 1u64)]
+        if inner.trim().is_empty() || inner.contains("\"") {
+            fail .Malformed
+        }
+        values.push(inner.to_owned())
+    }
+    if values.is_empty() {
+        return .None
+    }
+    let first = values[0u64].clone()
+    for v in values {
+        if v != first {
+            fail .Conflicting
+        }
+    }
+    .Some(first)
+}

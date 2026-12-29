@@ -1,0 +1,67 @@
+namespace terminal_jarvis.cli
+
+pub const PLAIN_HELP: str = "Terminal Jarvis\nCommand center for orchestrating context switching between coding-agent harnesses\n\nusage:\nterminal-jarvis tui\nterminal-jarvis [harness] [args...] [-- child-args...]\nterminal-jarvis run [harness] [capability] [args...] [-- child-args...]\nterminal-jarvis version [--verbose|--info|-v]\nterminal-jarvis list\nterminal-jarvis graveyard\nterminal-jarvis check [--verbose]\nterminal-jarvis use <harness>\nterminal-jarvis current\nterminal-jarvis show <harness>\nterminal-jarvis plan [harness] <capability>\nterminal-jarvis install <harness> [lifecycle options]\nterminal-jarvis uninstall <harness> [lifecycle options]\nterminal-jarvis update [harness] [lifecycle options]\nterminal-jarvis self-update [lifecycle options]\nterminal-jarvis auth help <harness>\nterminal-jarvis config show\nterminal-jarvis cache status\nterminal-jarvis security [status|audit|<harness>]\nterminal-jarvis gate [status|list|enable [trivy]|disable|run [trivy]]\nterminal-jarvis settings [list|set <flag> on|off|reset <flag>]\n\nglobal flags (anywhere before --):\n--help, -h      show command help\n--version, -v   print the version\n--info          print version with provenance\n--plain         stable line-oriented output\n--json          one schema-version-1 JSON object\n--no-color      disable terminal color\n--verbose       expand check or version output\n--dry-run       preview lifecycle operations without effects\n--no-input      guarantee that no prompt is opened\n--confirm=OP:TARGET\nbind noninteractive intent to one operation\n--allow-dangerous\nseparately opt in to dangerous execution\n--              forward following flags to run/direct children\n--update        compatibility alias for self-update\n\ncapabilities:\ndownload update headless version stats models security yolo ui\n\nexamples:\nterminal-jarvis use opencode\nterminal-jarvis plan codex headless\nterminal-jarvis run opencode headless --dry-run\nterminal-jarvis settings\nterminal-jarvis gate enable trivy\n\nlegacy aliases:\ntools -> list, status -> check, info <harness> -> show <harness>\ninstall <harness> -> run <harness> download\nupdate <harness> -> run <harness> update\n"
+
+pub fn help_text(style: Style, term_w: u64) -> str {
+    if style.plain {
+        return PLAIN_HELP
+    }
+    let rows: Vec<Vec<str>> = [
+        ["tui | bare terminal-jarvis", "Open the interactive harness switcher"],
+        ["list | graveyard | show <h> | check", "Inspect harnesses, retirements, and readiness"],
+        ["use <harness> | current", "Select and inspect the active harness"],
+        ["plan [harness] <capability>", "Preview a command without running it"],
+        ["run | install | uninstall | update", "Execute or manage a harness capability"],
+        ["auth | config | cache | security", "Inspect local setup and security posture"],
+        ["gate [status|list|enable|disable|run]", "Control optional local security gates"],
+        ["settings [list|set|reset]", "Toggle optional features and Labs flags"],
+        ["version | --update [--dry-run]", "Inspect or update Terminal Jarvis"],
+    ]
+    let flags: Vec<Vec<str>> = [
+        ["--plain", "Stable line-oriented output for automation"],
+        ["--no-color", "Disable terminal color"],
+        ["--json", "Emit one versioned JSON document"],
+        ["--verbose", "Expand check or version diagnostics"],
+        ["--dry-run", "Preview lifecycle operations without effects"],
+        ["--no-input", "Guarantee that no prompt is opened"],
+        ["--confirm=OP:TARGET", "Bind noninteractive intent"],
+        ["--allow-dangerous", "Separately opt in to dangerous execution"],
+        ["--", "Forward following flags to a child"],
+        ["--info", "Show version provenance"],
+        ["--update --dry-run", "Print the selected package-manager command"],
+    ]
+    let out = style.banner(
+        "Terminal Jarvis",
+        "Command center for orchestrating context switching between coding-agent harnesses",
+    )
+    out.push(table_render(style, "Commands", ["COMMAND", "PURPOSE"], rows, term_w))
+    out.push("\n")
+    out.push(table_render(style, "Global Flags", ["FLAG", "PURPOSE"], flags, term_w))
+    out.push("\nExamples\n  terminal-jarvis tui\n  terminal-jarvis use opencode\n  terminal-jarvis plan codex headless\n  terminal-jarvis settings\n  terminal-jarvis gate enable trivy\n")
+    out
+}
+
+pub fn command_help_text(command: str) -> str {
+    match command {
+        "list" => "usage: terminal-jarvis list\nList all cataloged harnesses and their support state.\n",
+        "graveyard" => "usage: terminal-jarvis graveyard\nList retired and retiring harnesses, their date, and their successor.\n",
+        "check" => "usage: terminal-jarvis check [--verbose]\nInspect environment, distribution, catalog, and harness readiness.\n",
+        "current" => "usage: terminal-jarvis current\nPrint the active harness selection.\n",
+        "use" => "usage: terminal-jarvis use <harness>\nSave the active harness selection.\n",
+        "show" => "usage: terminal-jarvis show [harness]\nInspect a harness and all 9 capabilities.\n",
+        "plan" => "usage: terminal-jarvis plan [harness] <capability>\nPreview a capability command without executing it.\n",
+        "run" => "usage: terminal-jarvis run [harness] [capability] [-- args...]\nExecute a harness capability with policy and gate checks.\n",
+        "install" => "usage: terminal-jarvis install [harness]\nInstall a harness using its cataloged download plan.\n",
+        "update" => "usage: terminal-jarvis update [harness] [--dry-run]\nUpdate one or all installed harnesses.\n",
+        "self-update" => "usage: terminal-jarvis self-update [--dry-run]\nUpdate Terminal Jarvis or preview the update command.\n",
+        "auth" => "usage: terminal-jarvis auth [help|set] <harness>\nShow credential setup guidance.\n",
+        "config" => "usage: terminal-jarvis config [show|path|reset]\nInspect local configuration state.\n",
+        "cache" => "usage: terminal-jarvis cache [status|clear|refresh]\nInspect the local npm wrapper cache.\n",
+        "security" => "usage: terminal-jarvis security [status|audit|<harness>]\nInspect security posture or preview a harness security command.\n",
+        "gate" => "usage: terminal-jarvis gate [status|list|enable <name>|disable|run]\nControl optional local security gates.\n",
+        "settings" => "usage: terminal-jarvis settings [list|set <flag> on|off|reset <flag>]\nList or change optional feature flags.\n",
+        "version" => "usage: terminal-jarvis version [--verbose]\nPrint version and build provenance.\n",
+        "help" => "usage: terminal-jarvis help [command]\nShow help for Terminal Jarvis or a single command.\n",
+        _ => "Command '${command}' was removed with the v0.1 catalog rewrite.\n",
+    }
+}

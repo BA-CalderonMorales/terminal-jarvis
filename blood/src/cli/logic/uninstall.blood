@@ -1,0 +1,139 @@
+namespace terminal_jarvis.cli
+
+pub fn uninstall_derive(download: terminal_jarvis.contracts.CapabilityPlan, harness: terminal_jarvis.contracts.Harness) -> Option<terminal_jarvis.contracts.CommandPlan> {
+    if download.uninstall is .Some(declared) {
+        return .Some(declared.clone())
+    }
+    let cmd = download.command.command
+    let args = download.command.args
+    let pkg_opt: Option<str> = match download.package {
+        .Some(p) => .Some(p.clone()),
+        .None => {
+            let found: Option<str> = .None
+            let i = args.len()
+            loop {
+                if i == 0u64 { break }
+                i = i - 1u64
+                let a = args[i]
+                if !a.starts_with("-") && !a.contains("/") {
+                    let parts = a.split("@")
+                    found = .Some(parts[0u64].clone())
+                    break
+                }
+            }
+            found
+        }
+    }
+    let pkg = match pkg_opt {
+        .Some(p) => p,
+        .None => return .None,
+    }
+    if cmd == "npm" && args.contains("install") {
+        return .Some(terminal_jarvis.contracts.CommandPlan { command: "npm", args: ["uninstall", "-g", pkg] })
+    }
+    if cmd == "uv" && args.contains("tool") {
+        return .Some(terminal_jarvis.contracts.CommandPlan { command: "uv", args: ["tool", "uninstall", pkg] })
+    }
+    if cmd == "cargo" && !args.is_empty() && args[0u64] == "install" {
+        return .Some(terminal_jarvis.contracts.CommandPlan { command: "cargo", args: ["uninstall", harness.binary.clone()] })
+    }
+    .None
+}
+
+priv fn uninstall_unavailable(name: str, source: Option<str>) -> Failure needs { std.sys.Env } {
+    let hint = match source {
+        .Some(url) if url.starts_with("https://") => "${name} was installed by a script; follow the vendor docs at ${url}",
+        _ => "remove it with the tool that installed it",
+    }
+    fail_state("uninstall_unavailable", "no uninstaller derivable for ${name}", hint)
+}
+
+pub fn output_uninstall(style: Style, harness: terminal_jarvis.contracts.Harness, cmd: terminal_jarvis.contracts.CommandPlan, token: str, term_w: u64) -> str {
+    let local = (cmd.command == "npm" || cmd.command == "uv" || cmd.command == "cargo" || cmd.command == "pip" || cmd.command == "pip3" || cmd.command == "pipx")
+        && cmd.args.contains("uninstall")
+    let effect = if local {
+        "changes files on this machine; works offline; runs unattended"
+    } else {
+        "changes files on this machine; runs unattended"
+    }
+    if style.plain {
+        return "uninstall:${harness.name}\ncommand: ${cmd.render()}\neffect: ${effect}\nflags: --no-input --confirm=${token}\n"
+    }
+    let groups: Vec<CardGroup> = [
+        card_group("what runs", [card_row("command", cmd.render())]),
+        card_group("what it does", [card_row("effect", effect)]),
+        card_group("to run it", [card_row("flags", "--no-input --confirm=${token}")]),
+    ]
+    let lines: Vec<str> = ["Plan: uninstall ${harness.name}"]
+    for ln in render_card(groups, term_w) { lines.push(ln.clone()) }
+    std.text.join(lines, "\n")
+}
+
+pub fn uninstall_run(harnesses: Vec<terminal_jarvis.contracts.Harness>, name: str, options: Options, style: Style, term_w: u64) -> (i32, str) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failure } {
+    let harness = find_harness(harnesses, name)?
+    let download = match harness.plan(.Download) {
+        .Some(p) => p,
+        .None => fail uninstall_unavailable(name, .None),
+    }
+    let derived = match uninstall_derive(download, harness) {
+        .Some(d) => d,
+        .None => fail uninstall_unavailable(name, .Some(download.source.clone())),
+    }
+    let token = "uninstall:${name}"
+    if options.dry_run {
+        return (0i32, output_uninstall(style, harness, derived, token, term_w))
+    }
+    if options.confirm == .Some(token.clone()) {
+        return finish_uninstall(name, harness, derived)?
+    }
+    let terminal = std.sys.Stdio.is_tty(0i32)
+    if options.no_input || !terminal {
+        fail fail_safety(
+            "confirmation_required",
+            "noninteractive uninstall requires --no-input --confirm=${token}",
+            "review the plan, then pass --no-input --confirm=${token}",
+        )
+    }
+    let _ = try { std.sys.Stdio.write_err_bytes("Uninstall plan: ${derived.render()}\nContinue with uninstall:${name}? [y/N] ")? } catch { std.sys.IoError { .. } => () }
+    let answer = read_stdin_line()?
+    guard_consent(answer)?
+    finish_uninstall(name, harness, derived)?
+}
+
+priv fn finish_uninstall(name: str, harness: terminal_jarvis.contracts.Harness, derived: terminal_jarvis.contracts.CommandPlan) -> (i32, str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failure } {
+    let empty_plats: Vec<str> = Vec.new()
+    let plan = terminal_jarvis.contracts.CapabilityPlan {
+        capability: .Download,
+        summary: "uninstall ${name}",
+        command: derived.clone(),
+        support: .Verified,
+        evidence: .Deterministic,
+        effect: .StateChanging,
+        network: false,
+        interaction: .Noninteractive,
+        platforms: empty_plats,
+        executable: derived.command.clone(),
+        source: "internal:uninstall",
+        verified_at: "",
+        package: .None,
+        uninstall: .None,
+    }
+    let empty_extra: Vec<str> = Vec.new()
+    let (code, text) = try {
+        terminal_jarvis.runtime.run_command_text(plan, empty_extra, false)?
+    } catch {
+        terminal_jarvis.contracts.Error { message } => fail fail_state(
+            "uninstall_failed",
+            "uninstalling ${name} failed: ${message}",
+            "remove it with its own package manager",
+        ),
+    }
+    if code == 0i32 && terminal_jarvis.security.command_on_path(harness.binary) {
+        fail fail_state(
+            "uninstall_incomplete",
+            "${name} left the package manager but `${harness.binary}` is still on PATH",
+            "it was installed by another channel; remove it with that channel (`show ${name}` names the install source)",
+        )
+    }
+    (code, text)
+}

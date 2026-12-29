@@ -1,0 +1,28 @@
+namespace terminal_jarvis.converse
+
+pub const DISCORD_URL: str = "https://discord.gg/terminal-jarvis"
+pub const ISSUES_URL: str = "https://github.com/BA-CalderonMorales/terminal-jarvis/issues"
+
+pub fn consent_seen(state_home: str) -> bool needs { std.sys.Fs } {
+    try {
+        std.sys.Fs.exists(std.path.join(state_home, "converse-consent"))?
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+}
+
+pub fn consent_mark(state_home: str) needs { std.sys.Fs } {
+    let _ = try { std.sys.Fs.make_dir_all(state_home)? } catch { std.sys.IoError { .. } => () }
+    let _ = try { std.sys.write_text(std.path.join(state_home, "converse-consent"), "warned once\n")? } catch { std.sys.IoError { .. } => () }
+}
+
+pub fn opening_lines(warned: bool) -> Vec<str> {
+    let lines: Vec<str> = [
+        "⚠ experimental surface — in active development",
+        "feedback: ${DISCORD_URL} or ${ISSUES_URL}",
+    ]
+    if !warned {
+        lines.push("run the same converse command again to accept and start")
+    }
+    lines
+}

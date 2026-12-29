@@ -1,0 +1,67 @@
+namespace terminal_jarvis.diagnostics
+
+@derive(Copy, Eq, Show)
+pub enum Code {
+    Ready,
+    Missing,
+    Empty,
+    Malformed,
+    Unsupported,
+    Conflicting,
+    Stale,
+    PermissionDenied,
+    Unknown,
+}
+
+pub fn Code.as_str(c: Code) -> str {
+    match c {
+        .Ready => "ready",
+        .Missing => "missing",
+        .Empty => "empty",
+        .Malformed => "malformed",
+        .Unsupported => "unsupported",
+        .Conflicting => "conflicting",
+        .Stale => "stale",
+        .PermissionDenied => "permission-denied",
+        .Unknown => "unknown",
+    }
+}
+
+@derive(Copy, Eq, Show)
+pub enum Severity {
+    Info,
+    Warning,
+    Error,
+}
+
+pub fn Severity.as_str(s: Severity) -> str {
+    match s {
+        .Info => "info",
+        .Warning => "warning",
+        .Error => "error",
+    }
+}
+
+@derive(Eq, Show)
+pub struct Record {
+    pub key: str
+    pub code: Code
+    pub severity: Severity
+    pub value: str
+    pub action: Option<str>
+}
+
+pub fn Record.new(key: str, code: Code, severity: Severity, value: str) -> Record {
+    Record { key: key.clone(), code, severity, value: value.clone(), action: .None }
+}
+
+pub fn Record.with_action(move r: Record, action: str) -> Record {
+    Record { action: .Some(action.clone()), ..r }
+}
+
+@derive(Eq, Show)
+pub struct Report {
+    pub records: Vec<Record>
+    pub ready_harnesses: u64
+    pub ok: bool
+}

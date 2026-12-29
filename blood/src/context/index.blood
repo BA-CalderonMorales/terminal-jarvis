@@ -1,0 +1,6 @@
+// Public face of the context domain.
+namespace terminal_jarvis.context
+
+pub fn is_empty_or_whitespace(s: str) -> bool {
+    s.trim().is_empty()
+}

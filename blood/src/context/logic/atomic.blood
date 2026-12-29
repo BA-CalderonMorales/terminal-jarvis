@@ -1,0 +1,30 @@
+namespace terminal_jarvis.context
+
+pub fn write_atomic(path: str, contents: str) needs { std.sys.Fs } fails { terminal_jarvis.contracts.Error } {
+    let dir = try { std.path.parent(path)? } catch { _ => "." }
+    let dir_str = if dir.is_empty() { "." } else { dir }
+    try { std.sys.Fs.make_dir_all(dir_str)? } catch { e => fail terminal_jarvis.contracts.err("$e") }
+    let parts = path.replace("\\", "/").split("/")
+    let file_name = if parts.is_empty() { "" } else { parts[parts.len() - 1u64] }
+    let seq = std.sync.next_unique_id()
+    let pid = std.os.current_pid()
+    let staged = std.path.join(dir_str, "${file_name}.${pid}.${seq}.tmp")
+    try { std.sys.write_text(staged, contents)? } catch { e => fail terminal_jarvis.contracts.err("$e") }
+    try {
+        std.sys.Fs.rename(staged, path)?
+    } catch { e => {
+        if e.kind == .Exists {
+            try { std.sys.Fs.remove(path)? } catch { re => {
+                let _ = try { std.sys.Fs.remove(staged)? } catch { _ => () }
+                fail terminal_jarvis.contracts.err("$re")
+            } }
+            try { std.sys.Fs.rename(staged, path)? } catch { re2 => {
+                let _ = try { std.sys.Fs.remove(staged)? } catch { _ => () }
+                fail terminal_jarvis.contracts.err("$re2")
+            } }
+        } else {
+            let _ = try { std.sys.Fs.remove(staged)? } catch { _ => () }
+            fail terminal_jarvis.contracts.err("$e")
+        }
+    } }
+}

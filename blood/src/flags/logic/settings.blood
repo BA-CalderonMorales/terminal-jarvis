@@ -1,0 +1,48 @@
+namespace terminal_jarvis.flags
+
+pub fn settings_path(home: str) -> str {
+    std.path.join(home, SETTINGS_FILE)
+}
+
+pub fn read_choices_strict(home: str) -> Map<str, bool> needs { std.sys.Fs } fails { terminal_jarvis.contracts.Error } {
+    let file = settings_path(home)
+    let exists = try { std.sys.Fs.exists(file)? } catch { _ => false }
+    if !exists {
+        return Map.new()
+    }
+    let data = try {
+        std.sys.Fs.read_text(file)?
+    } catch {
+        std.sys.IoError { .. } => fail terminal_jarvis.contracts.err("cannot read ${file}"),
+        std.Malformed { .. } => fail terminal_jarvis.contracts.err("invalid UTF-8 in ${file}"),
+    }
+    try {
+        parse_choices(data)?
+    } catch {
+        e => fail terminal_jarvis.contracts.err("${file} could not be parsed (${e.message})")
+    }
+}
+
+pub fn load_choices(home: str) -> Map<str, bool> needs { std.sys.Fs, std.sys.Stdio } {
+    try {
+        read_choices_strict(home)?
+    } catch {
+        _ => {
+            std.sys.Stdio.eprintln("warning: settings.toml could not be parsed; using defaults")
+            Map.new()
+        }
+    }
+}
+
+pub fn save_choice(home: str, name: str, value: Option<bool>) needs { std.sys.Fs, std.sys.Clock } fails { terminal_jarvis.contracts.Error } {
+    try { std.sys.Fs.make_dir_all(home)? } catch { e => fail terminal_jarvis.contracts.err("$e") }
+    let file = settings_path(home)
+    let lock_path = acquire_lock(file, default_lock_wait_ns(), default_lock_stale_ns())?
+    defer release_lock(lock_path)
+    let choices = read_choices_strict(home)?
+    match value {
+        .Some(v) => choices.insert(name.clone(), v),
+        .None => { let _ = choices.remove(name) }
+    }
+    terminal_jarvis.context.write_atomic(file, render_choices(choices))?
+}

@@ -1,0 +1,58 @@
+namespace terminal_jarvis.gates
+
+@derive(Eq, Show)
+pub enum Verdict {
+    Passed,
+    Blocked { message: str },
+    Interrupted { gate: str },
+}
+
+pub fn verdict_for(gate: str, code: i32, output: str) -> Verdict {
+    if code == 0i32 {
+        .Passed
+    } else if code > 128i32 {
+        .Interrupted { gate: gate.clone() }
+    } else {
+        .Blocked { message: blocked_message(gate, code, block_summary(output)) }
+    }
+}
+
+pub fn block_summary(output: str) -> str {
+    let kept: Vec<str> = Vec.new()
+    for line in output.lines() {
+        if !is_noise(line) && !line.trim().is_empty() {
+            kept.push(line.clone())
+        }
+    }
+    if kept.is_empty() {
+        let last_non_empty = ""
+        for line in output.lines() {
+            last_non_empty = line.clone()
+        }
+        if !last_non_empty.is_empty() {
+            return last_non_empty
+        }
+        return "scan failed"
+    }
+    let start = if kept.len() > 6u64 { kept.len() - 6u64 } else { 0u64 }
+    let tail: Vec<str> = Vec.new()
+    let i = start
+    loop {
+        if i >= kept.len() { break }
+        tail.push(kept[i].clone())
+        i = i + 1u64
+    }
+    std.text.join(tail, "\n")
+}
+
+priv fn is_noise(line: str) -> bool {
+    line.contains(" INFO ") || line.contains("?INFO?")
+}
+
+pub fn blocked_message(gate: str, code: i32, summary: str) -> str {
+    "security gate '${gate}' blocked harness execution (exit ${code})\n${summary}"
+}
+
+pub fn interrupted_message(gate: str) -> str {
+    "security gate '${gate}' was interrupted (Ctrl+C); scan cancelled"
+}

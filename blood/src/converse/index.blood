@@ -1,0 +1,74 @@
+namespace terminal_jarvis.converse
+
+pub const MAX_TURNS: u64 = 12u64
+
+@derive(Eq, Show)
+pub enum Parsed {
+    Continue,
+    Start { turns: u64, allow_dangerous: bool, a: str, b: str, topic: str },
+    Error { message: str },
+}
+
+pub fn parse(input: str, harnesses: Vec<terminal_jarvis.contracts.Harness>) -> Parsed {
+    let raw_words: Vec<str> = Vec.new()
+    for w in input.split(" ") {
+        let t = w.trim()
+        if !t.is_empty() {
+            raw_words.push(t)
+        }
+    }
+    if raw_words.is_empty() {
+        return .Continue
+    }
+    let idx: u64 = 1u64
+    let allow_dangerous = false
+    if idx < raw_words.len() && raw_words[idx] == "--allow-dangerous" {
+        allow_dangerous = true
+        idx = idx + 1u64
+    }
+    if idx >= raw_words.len() {
+        return .Continue
+    }
+    let rem = raw_words.len() - idx
+    if rem < 4u64 {
+        return .Error { message: "converse [--allow-dangerous] <turns> <a> <b> <topic...>" }
+    }
+    let turns = match terminal_jarvis.catalog.parse_ascii_u64(raw_words[idx]) {
+        .Some(t) if t >= 1u64 && t <= MAX_TURNS => t,
+        _ => return .Error { message: "converse turns must be 1..=${MAX_TURNS}" },
+    }
+    let a = raw_words[idx + 1u64].clone()
+    let b = raw_words[idx + 2u64].clone()
+    for side in [a.clone(), b.clone()] {
+        try {
+            headless_ready(harnesses, side)?
+        } catch {
+            terminal_jarvis.contracts.Error { message } => return .Error { message },
+        }
+    }
+    let topic_parts: Vec<str> = Vec.new()
+    let j = idx + 3u64
+    loop {
+        if j >= raw_words.len() { break }
+        topic_parts.push(raw_words[j].clone())
+        j = j + 1u64
+    }
+    .Start { turns, allow_dangerous, a, b, topic: std.text.join(topic_parts, " ") }
+}
+
+pub fn headless_ready(harnesses: Vec<terminal_jarvis.contracts.Harness>, name: str) needs { } fails { terminal_jarvis.contracts.Error } {
+    for h in harnesses {
+        if h.name == name {
+            match h.plan(.Headless) {
+                .Some(p) => {
+                    if p.support == .Stub {
+                        fail terminal_jarvis.contracts.err("${name}:headless is a stub; it cannot hold up its side of a conversation")
+                    }
+                    return ()
+                }
+                .None => fail terminal_jarvis.contracts.err("${name} has no headless plan"),
+            }
+        }
+    }
+    fail terminal_jarvis.contracts.err("unknown harness '${name}'; use list to see the fleet")
+}

@@ -1,0 +1,141 @@
+namespace terminal_jarvis.tui
+
+pub fn theme_names() -> Vec<str> {
+    ["default", "ember", "midnight", "mono", "moss", "solarized"]
+}
+
+pub fn all_roles() -> Vec<Role> {
+    [
+        .Title, .Accent, .Accent2, .Label, .Value, .Dim,
+        .Ok, .Warn, .Err, .Rule, .Selected, .Badge,
+    ]
+}
+
+pub fn default_palette() -> Palette {
+    Palette {
+        title: "1;38;5;81",
+        accent: "1;38;5;81",
+        accent2: "1;38;5;141",
+        label: "1;97",
+        value: "",
+        dim: "2",
+        ok: "38;5;114",
+        warn: "38;5;221",
+        err: "1;38;5;203",
+        rule: "38;5;239",
+        selected: "48;5;236;1;97",
+        badge: "48;5;236;38;5;252",
+    }
+}
+
+pub fn lookup_theme(name: str) -> Option<(str, Palette)> {
+    let norm = normalize_theme(name)
+    match norm {
+        "default" => .Some(("default", default_palette())),
+        "midnight" => .Some(("midnight", Palette {
+            title: "1;38;5;111", accent: "1;38;5;111", accent2: "1;38;5;80",
+            label: "1;97", value: "", dim: "2",
+            ok: "38;5;114", warn: "38;5;221", err: "1;38;5;203",
+            rule: "38;5;238", selected: "48;5;236;1;97", badge: "48;5;236;38;5;153",
+        })),
+        "ember" => .Some(("ember", Palette {
+            title: "1;38;5;209", accent: "1;38;5;209", accent2: "1;38;5;221",
+            label: "1;97", value: "", dim: "2",
+            ok: "38;5;114", warn: "38;5;221", err: "1;38;5;196",
+            rule: "38;5;239", selected: "48;5;236;1;97", badge: "48;5;236;38;5;216",
+        })),
+        "moss" => .Some(("moss", Palette {
+            title: "1;38;5;114", accent: "1;38;5;114", accent2: "1;38;5;80",
+            label: "1;97", value: "", dim: "2",
+            ok: "38;5;114", warn: "38;5;221", err: "1;38;5;203",
+            rule: "38;5;239", selected: "48;5;236;1;97", badge: "48;5;236;38;5;151",
+        })),
+        "solarized" => .Some(("solarized", Palette {
+            title: "1;38;5;33", accent: "1;38;5;33", accent2: "1;38;5;136",
+            label: "1;97", value: "", dim: "2",
+            ok: "38;5;64", warn: "38;5;136", err: "1;38;5;160",
+            rule: "38;5;240", selected: "48;5;236;1;97", badge: "48;5;236;38;5;250",
+        })),
+        "mono" => .Some(("mono", Palette {
+            title: "1", accent: "1", accent2: "1",
+            label: "1", value: "", dim: "2",
+            ok: "1", warn: "1", err: "1",
+            rule: "2", selected: "7;1", badge: "7",
+        })),
+        _ => .None,
+    }
+}
+
+priv fn normalize_theme(name: str) -> str {
+    let out = ""
+    let i: u64 = 0u64
+    let n = name.len()
+    loop {
+        if i >= n { break }
+        let b = name.byte(i)
+        i = i + 1u64
+        if b == 0x2Du8 || b == 0x5Fu8 || b == 0x20u8 {
+            continue
+        }
+        let lower_b = if b >= 0x41u8 && b <= 0x5Au8 { b + 32u8 } else { b }
+        let bytes: Vec<u8> = [lower_b]
+        let s = try { std.text.from_utf8(bytes)? } catch { std.Malformed { .. } => "" }
+        out.push(s)
+    }
+    out
+}
+
+pub fn Palette.code(p: Palette, role: Role) -> str {
+    match role {
+        .Title => p.title.clone(),
+        .Accent => p.accent.clone(),
+        .Accent2 => p.accent2.clone(),
+        .Label => p.label.clone(),
+        .Value => p.value.clone(),
+        .Dim => p.dim.clone(),
+        .Ok => p.ok.clone(),
+        .Warn => p.warn.clone(),
+        .Err => p.err.clone(),
+        .Rule => p.rule.clone(),
+        .Selected => p.selected.clone(),
+        .Badge => p.badge.clone(),
+    }
+}
+
+pub fn paint(p: Palette, role: Role, value: str) -> str {
+    let c = p.code(role)
+    if c.is_empty() {
+        value.clone()
+    } else {
+        "\x1b[${c}m${value}\x1b[0m"
+    }
+}
+
+pub fn cycle_theme_name(current: str) -> (str, Palette) {
+    let names = theme_names()
+    let idx: u64 = 0u64
+    let found = false
+    let i: u64 = 0u64
+    loop {
+        if i >= names.len() { break }
+        if names[i] == current {
+            idx = i
+            found = true
+            break
+        }
+        i = i + 1u64
+    }
+    let next_idx = if found { (idx + 1u64) % names.len() } else { 0u64 }
+    let next_name = names[next_idx].clone()
+    match lookup_theme(next_name) {
+        .Some(pair) => pair,
+        .None => ("default", default_palette()),
+    }
+}
+
+pub fn boot_theme() -> (str, Palette) needs { std.sys.Env } {
+    match std.sys.Env.var("TERMINAL_JARVIS_THEME") {
+        .Some(name) => lookup_theme(name) ?? ("default", default_palette()),
+        .None => ("default", default_palette()),
+    }
+}

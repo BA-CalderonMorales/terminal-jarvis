@@ -1,0 +1,13 @@
+// Public face helpers for the contracts domain.
+// All contracts definitions live in `namespace terminal_jarvis.contracts`.
+
+namespace terminal_jarvis.contracts
+
+@derive(Eq, Show)
+pub struct Error {
+    pub message: str
+}
+
+pub fn err(message: str) -> Error {
+    Error { message: message.clone() }
+}

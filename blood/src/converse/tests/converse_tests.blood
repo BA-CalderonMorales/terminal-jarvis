@@ -1,0 +1,30 @@
+namespace terminal_jarvis.converse
+
+test "clean strips ansi and controls but keeps unicode" {
+    assert clean("\x1b[0mREADY\r\n") == "READY"
+    assert clean("a\x1b[1;32mb") == "ab"
+    assert clean("keep ✓ wide") == "keep ✓ wide"
+}
+
+test "session advances alternating turns and respects turn budget" {
+    let live = Live.new("opencode", "hermes", "topic", 2u64)
+    assert live.speaker() == "opencode"
+    assert next_prompt(live).contains("topic")
+    assert apply_reply(mut live, .Ok("first reply")) == .Spoke
+    assert live.turns_left == 1u64
+    assert live.speaker() == "hermes"
+    assert next_prompt(live).contains("first reply")
+    assert next_prompt(live).contains("80 words or fewer")
+    assert apply_reply(mut live, .Ok("second reply")) == .Spoke
+    assert live.turns_left == 0u64
+    assert apply_reply(mut live, .Err("exit 1")) is .Stopped { .. }
+}
+
+test "render_turns produces rounded bubbles" {
+    let t = Transcript.new("opencode", "hermes", "layout")
+    t.push_turn("opencode", "hello world")
+    t.push_turn("hermes", "hi back")
+    let lines = render_turns(t, 0u64, 60u64)
+    assert lines.len() >= 6u64
+    assert lines[0u64].contains("opencode")
+}

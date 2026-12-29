@@ -1,0 +1,22 @@
+namespace terminal_jarvis.runtime
+
+pub fn planned_steps(harness: terminal_jarvis.contracts.Harness) -> Vec<terminal_jarvis.contracts.CapabilityPlan> {
+    let steps: Vec<terminal_jarvis.contracts.CapabilityPlan> = Vec.new()
+    for cap in terminal_jarvis.contracts.all_capabilities() {
+        if harness.plan(cap) is .Some(p) {
+            steps.push(p.to_owned())
+        }
+    }
+    steps
+}
+
+pub fn next_step(harness: terminal_jarvis.contracts.Harness, completed: Vec<terminal_jarvis.contracts.Capability>) -> Option<terminal_jarvis.contracts.CapabilityPlan> {
+    for cap in terminal_jarvis.contracts.all_capabilities() {
+        if !completed.contains(cap) {
+            if harness.plan(cap) is .Some(p) {
+                return .Some(p.to_owned())
+            }
+        }
+    }
+    .None
+}

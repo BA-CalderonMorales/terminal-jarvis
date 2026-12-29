@@ -1,0 +1,18 @@
+namespace terminal_jarvis.diagnostics
+
+pub fn collect_system(input: DiagnosticInput, redact: Redactor) -> (Vec<Record>, bool) needs { std.sys.Fs } {
+    let (dist_rec, dist_ok) = collect_distribution(input)
+    let (exe_rec, path_rec, exe_ok) = collect_program(input, redact)
+    let (plat_recs, plat_ok) = collect_platform_records(input)
+    let records: Vec<Record> = [
+        Record.new("tj.version", .Ready, .Info, clean(input.version)),
+        move dist_rec,
+        collect_wrapper(input),
+        move exe_rec,
+        move path_rec,
+    ]
+    for r in move plat_recs {
+        records.push(move r)
+    }
+    (records, dist_ok && exe_ok && plat_ok)
+}

@@ -1,0 +1,66 @@
+namespace terminal_jarvis.diagnostics
+
+@derive(Copy, Eq, Show)
+pub enum InspectKind {
+    Any,
+    Directory,
+}
+
+pub fn inspect_path(path: str, kind: InspectKind, now_ns: i64, stale_after_ns: Option<i64>) -> Code needs { std.sys.Fs } {
+    let st = try {
+        std.sys.Fs.stat(path)?
+    } catch {
+        e => return io_code(e),
+    }
+    let shape_ok = match kind {
+        .Any => st.kind == .File || st.kind == .Dir,
+        .Directory => st.kind == .Dir,
+    }
+    if !shape_ok {
+        return .Malformed
+    }
+    if st.kind == .File && st.len == 0u64 {
+        return .Empty
+    }
+    if st.kind == .Dir {
+        let entries = try {
+            std.sys.Fs.list(path)?
+        } catch {
+            e => return io_code(e),
+        }
+        if entries.is_empty() {
+            return .Empty
+        }
+    }
+    if stale_after_ns is .Some(limit) {
+        if (now_ns - st.modified.ns) > limit {
+            return .Stale
+        }
+    }
+    .Ready
+}
+
+pub fn inspect_writable(target: str, kind: InspectKind, now_ns: i64, stale_after_ns: Option<i64>) -> Code needs { std.sys.Fs } {
+    let code = inspect_path(target, kind, now_ns, stale_after_ns)
+    if !(code is .Ready | .Empty | .Stale) {
+        return code
+    }
+    let st = try {
+        std.sys.Fs.stat(target)?
+    } catch {
+        std.sys.IoError { .. } => return .Unknown,
+    }
+    if !std.os.windows() && (st.mode & 0o222u16) == 0u16 {
+        return .PermissionDenied
+    }
+    code
+}
+
+pub fn io_code(e: std.sys.IoError) -> Code {
+    match e.kind {
+        .NotFound => .Missing,
+        .Denied => .PermissionDenied,
+        .Invalid => .Malformed,
+        _ => .Unknown,
+    }
+}

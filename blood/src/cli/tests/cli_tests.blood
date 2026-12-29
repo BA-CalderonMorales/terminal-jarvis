@@ -1,0 +1,195 @@
+namespace terminal_jarvis.cli
+
+test "parse_cli recognizes read commands and flags" {
+    provide { std.sys.Host } {
+        let p_list = parse_cli(["--plain", "list"])?
+        assert p_list.action is .List
+        assert p_list.options.output == .Plain
+
+        let p_json = parse_cli(["--json", "graveyard"])?
+        assert p_json.action is .Graveyard
+        assert p_json.options.output == .Json
+
+        let p_plan = parse_cli(["plan", "codex", "headless"])?
+        match p_plan.action {
+            .Plan { harness, capability } => {
+                assert harness == .Some("codex")
+                assert capability == .Headless
+            }
+            _ => assert false,
+        }
+
+        let p_ver = parse_cli(["--verbose", "version"])?
+        match p_ver.action {
+            .Version { verbose } => assert verbose,
+            _ => assert false,
+        }
+
+        let p_help = parse_cli(["help", "tools"])?
+        match p_help.action {
+            .CommandHelp { command } => assert command == "list",
+            _ => assert false,
+        }
+    }
+}
+
+test "parse_cli rejects unknown flags and invalid option combos" {
+    provide { std.sys.Host } {
+        let bad_flag = try {
+            let _ = parse_cli(["--bogus"])?
+            false
+        } catch {
+            terminal_jarvis.contracts.Error { .. } => true,
+        }
+        assert bad_flag
+
+        let bad_verbose = try {
+            let _ = parse_cli(["--verbose", "list"])?
+            false
+        } catch {
+            terminal_jarvis.contracts.Error { .. } => true,
+        }
+        assert bad_verbose
+
+        let bad_boundary = try {
+            let _ = parse_cli(["list", "--", "x"])?
+            false
+        } catch {
+            terminal_jarvis.contracts.Error { .. } => true,
+        }
+        assert bad_boundary
+    }
+}
+
+test "output table card and suggest" {
+    provide { std.sys.Host } {
+        let style = style_plain()
+        let harnesses = terminal_jarvis.catalog.load_embedded()?
+        let list_out = output_list(style, harnesses, "2026-04-01", 80u64)
+        assert list_out.contains("codex")
+
+        let card = render_card([card_group("meta", [card_row("name", "codex")])], 80u64)
+        assert card.len() >= 2u64
+        assert card[0u64].contains("meta")
+        assert card[1u64].contains("codex")
+
+        assert suggest_harness(harnesses, "codx") == .Some("code")
+        assert suggest_harness(harnesses, "gemni") == .Some("gemini")
+        assert suggest_harness(harnesses, "zzzzzzzz") == .None
+    }
+}
+
+test "dispatch core read commands" {
+    provide { std.sys.Host } {
+        let style = style_plain()
+        let harnesses = terminal_jarvis.catalog.load_embedded()?
+        let home = "/tmp/tj-blood-cli-test-nonexistent"
+        let (rc_list, out_list) = dispatch(.List, default_options(), harnesses, "", home, style, 80u64)?
+        assert rc_list == 0i32
+        assert out_list.contains("codex")
+
+        let (rc_show, out_show) = dispatch(.Show { harness: .Some("codex") }, default_options(), harnesses, "", home, style, 80u64)?
+        assert rc_show == 0i32
+        assert out_show.contains("codex")
+
+        let (rc_plan, out_plan) = dispatch(.Plan { harness: .Some("codex"), capability: .Headless }, default_options(), harnesses, "", home, style, 80u64)?
+        assert rc_plan == 0i32
+        assert out_plan.contains("codex")
+
+        let (rc_cur, out_cur) = dispatch(.Current, default_options(), harnesses, "", home, style, 80u64)?
+        assert rc_cur == 0i32
+        assert out_cur.contains("none")
+
+        let (rc_help, out_help) = dispatch(.Help, default_options(), harnesses, "", home, style, 80u64)?
+        assert rc_help == 0i32
+        assert out_help.contains("terminal-jarvis")
+
+        let (rc_ver, out_ver) = dispatch(.Version { verbose: false }, default_options(), harnesses, "", home, style, 80u64)?
+        assert rc_ver == 0i32
+        assert out_ver.contains(terminal_jarvis.context.VERSION)
+
+        let (rc_cfg, out_cfg) = dispatch(.Config { args: ["path"] }, default_options(), harnesses, "", home, style, 80u64)?
+        assert rc_cfg == 0i32
+        assert !out_cfg.is_empty()
+
+        let (rc_cache, out_cache) = dispatch(.Cache { args: ["status"] }, default_options(), harnesses, "", home, style, 80u64)?
+        assert rc_cache == 0i32
+        assert !out_cache.is_empty()
+    }
+}
+
+test "resolve direct and run handle active and unknown harnesses" {
+    provide { std.sys.Host } {
+        let harnesses = terminal_jarvis.catalog.load_embedded()?
+        let inv = resolve_direct("codex", ["headless", "--help"], harnesses)?
+        assert inv.harness == "codex"
+        assert inv.capability == .Headless
+        assert inv.extra.len() == 1u64
+
+        let unk = try {
+            let _ = resolve_direct("codx", [], harnesses)?
+            ""
+        } catch {
+            terminal_jarvis.contracts.Error { message } => message,
+        }
+        assert unk.contains("did you mean")
+
+        let no_active = try {
+            let _ = resolve_run([], harnesses, "/tmp/tj-blood-nonexistent-home")?
+            ""
+        } catch {
+            terminal_jarvis.contracts.Error { message } => message,
+        }
+        assert no_active.contains("no active harness")
+    }
+}
+
+test "guard policy intent gate_skip uninstall_plan and self_update_intent" {
+    provide { std.sys.Host } {
+        let harnesses = terminal_jarvis.catalog.load_embedded()?
+        let codex = find_harness(harnesses, "codex")?
+        let dl = codex.plan(.Download)
+        assert dl.is_some()
+        if dl is .Some(p) {
+            let un = uninstall_derive(p, codex)
+            assert un.is_some()
+            if un is .Some(u) {
+                assert u.command == "npm"
+                assert u.args.contains("uninstall")
+            }
+            let dry = default_options()
+            dry.dry_run = true
+            guard_policy_check(codex, p, dry, false)?
+            guard_intent_check(codex, p, [], dry, true, false, 80u64)?
+        }
+        let hl = codex.plan(.Headless)
+        if hl is .Some(p) {
+            let blocked = try {
+                guard_intent_check(codex, p, [], default_options(), true, false, 80u64)?
+                ""
+            } catch {
+                Failure { code, .. } => code,
+            }
+            assert blocked == "dangerous_opt_in_required"
+        }
+        assert gate_skip_allow(false, true, true)
+        assert !gate_skip_allow(true, true, true)
+        assert !gate_skip_allow(false, false, true)
+        assert !gate_skip_allow(false, true, false)
+
+        let su_ok = default_options()
+        su_ok.no_input = true
+        su_ok.confirm = .Some("self-update:terminal-jarvis")
+        self_update_intent_check(su_ok, "preview", false)?
+        let su_bad = default_options()
+        su_bad.no_input = true
+        su_bad.confirm = .Some("wrong:token")
+        let su_err = try {
+            self_update_intent_check(su_bad, "preview", false)?
+            ""
+        } catch {
+            Failure { code, .. } => code,
+        }
+        assert su_err == "explicit_intent_required"
+    }
+}

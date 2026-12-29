@@ -1,0 +1,192 @@
+namespace terminal_jarvis.tui
+
+pub fn fleet_ready_set(harnesses: Vec<terminal_jarvis.contracts.Harness>) -> Set<str> needs { std.sys.Env, std.sys.Fs } {
+    let set: Set<str> = Set.new()
+    for h in harnesses {
+        if h.sunset.is_none()
+            && terminal_jarvis.diagnostics.has_executable_support(h)
+            && terminal_jarvis.security.command_on_path(h.binary)
+        {
+            let _ = set.insert(h.name.clone())
+        }
+    }
+    set
+}
+
+pub fn fleet_active(state_home: str) -> Option<str> needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    match try { terminal_jarvis.context.load_session(state_home)? } catch { terminal_jarvis.contracts.Error { .. } => .None } {
+        .Some(sess) => .Some(sess.active_harness),
+        .None => .None,
+    }
+}
+
+pub fn cwd_label() -> str needs { std.sys.Env, std.sys.Fs } {
+    let raw = try { std.sys.Fs.resolve(".")? } catch { std.sys.IoError { .. } => return "" }
+    terminal_jarvis.diagnostics.redact_process_path(raw)
+}
+
+pub fn home_crest(palette: Palette, width: u64, tall: bool) -> Vec<str> {
+    if tall && width >= 66u64 {
+        let art: Vec<str> = [
+            "▄▄▄▄▄ ▄▄▄ ▄▄▄  ▄▄   ▄▄ ▄ ▄   ▄  ▄▄▄  ▄       ▄  ▄▄▄  ▄▄▄  ▄ ▄ ▄ ▄▄▄",
+            "  █   █▄  █▄▀  █ █ █ █ █ ██  █ █▄▄█  █       █ █▄▄█  █▄▀  █ █ █ █▄▄",
+            "  █   █▄▄ █ █  █  ▀  █ █ █ ▀▄█ █  █  █▄▄  █▄▄█ █  █  █ █  ▀▄▀ █ ▄▄█",
+        ]
+        let out: Vec<str> = Vec.new()
+        for ln in art { out.push(center_line(paint(palette, .Title, ln), width)) }
+        out
+    } else {
+        [center_line(paint(palette, .Title, "◆  TERMINAL JARVIS  ◆"), width)]
+    }
+}
+
+pub fn home_render(harnesses: Vec<terminal_jarvis.contracts.Harness>, state_home: str, inner: u64, rows: u64, palette: Palette) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Stdio } {
+    let active = fleet_active(state_home)
+    let ready = fleet_ready_set(harnesses)
+    let today = terminal_jarvis.catalog.today_utc()
+    let maintained: u64 = 0u64
+    for h in harnesses {
+        if h.retirement_adjective(today).is_none() { maintained = maintained + 1u64 }
+    }
+    let gate_name: Option<str> = match try { terminal_jarvis.gates.selected(state_home)? } catch { terminal_jarvis.contracts.Error { .. } => .None } {
+        .Some(s) => .Some(s.name),
+        .None => .None,
+    }
+    let lines = home_crest(palette, inner, rows >= 25u64)
+    lines.push(center_line(paint(palette, .Dim, "command center for coding agents"), inner))
+    lines.push("")
+
+    let helm = home_helm_pill(palette, active, harnesses, ready, today)
+    let bar = meter(palette, ready.len(), maintained, if inner >= 66u64 { 14u64 } else { 8u64 })
+    let stats = "${bar} ${paint(palette, .Value, "${ready.len()}/${maintained} ready")}"
+    let dot = paint(palette, .Dim, "·")
+    let gate_s = match gate_name {
+        .Some(g) => "  ${dot}  ${paint(palette, .Dim, "gate:")}${paint(palette, .Ok, g)}",
+        .None => "",
+    }
+    let full = "${helm}  ${dot}  ${stats}${gate_s}"
+    let strip = if visible_width(full) <= inner { full } else { "${helm}  ${dot}  ${stats}" }
+    lines.push(center_line(strip, inner))
+
+    let detail = home_helm_detail(active, harnesses, inner)
+    lines.push(center_line(paint(palette, .Dim, detail), inner))
+    lines.push("")
+
+    for ln in home_fleet_grid(palette, harnesses, ready, today, inner) {
+        lines.push(ln.clone())
+    }
+    lines.push("")
+    for ln in home_actions_block(palette, inner) {
+        lines.push(ln.clone())
+    }
+    let out: Vec<str> = Vec.new()
+    for ln in lines { out.push(clip_line(ln, inner)) }
+    out
+}
+
+priv fn home_helm_pill(palette: Palette, active: Option<str>, harnesses: Vec<terminal_jarvis.contracts.Harness>, ready: Set<str>, today: str) -> str {
+    let name = match active {
+        .Some(n) => n,
+        .None => return paint(palette, .Dim, "○ no active harness"),
+    }
+    for h in harnesses {
+        if h.name == name {
+            let styled_name = paint(palette, .Title, h.name)
+            if h.retirement_adjective(today) is .Some(adj) {
+                return "${paint(palette, .Warn, "◐")} ${styled_name} ${paint(palette, .Warn, "(${adj})")}"
+            }
+            if ready.contains(h.name) {
+                return "${paint(palette, .Ok, "●")} ${styled_name}"
+            }
+            return "${paint(palette, .Warn, "○")} ${styled_name} ${paint(palette, .Dim, "(not ready)")}"
+        }
+    }
+    paint(palette, .Dim, "○ no active harness")
+}
+
+priv fn home_helm_detail(active: Option<str>, harnesses: Vec<terminal_jarvis.contracts.Harness>, width: u64) -> str {
+    if active is .Some(name) {
+        for h in harnesses {
+            if h.name == name {
+                let full = "${h.description}  ·  ${h.setup_hint()}"
+                return if visible_width(full) <= width { full } else { h.description.clone() }
+            }
+        }
+    }
+    if width >= 54u64 {
+        "press ^P to pick an agent · type a number to switch"
+    } else {
+        "press ^P to pick an agent"
+    }
+}
+
+priv fn home_fleet_grid(palette: Palette, harnesses: Vec<terminal_jarvis.contracts.Harness>, ready: Set<str>, today: str, width: u64) -> Vec<str> {
+    let out: Vec<str> = [centered_section(palette, "Ready Fleet", .Ok, width)]
+    let ready_items: Vec<(u64, str)> = Vec.new()
+    let pos: u64 = 0u64
+    for h in harnesses {
+        pos = pos + 1u64
+        if h.retirement_adjective(today).is_none() && ready.contains(h.name) {
+            ready_items.push((pos, h.name.clone()))
+        }
+    }
+    if ready_items.is_empty() {
+        let msg = if width >= 54u64 {
+            "No harnesses ready · press ^P to browse and install"
+        } else {
+            "None ready · press ^P to browse"
+        }
+        out.push(center_line(paint(palette, .Dim, msg), width))
+        return out
+    }
+    let cols_raw = width / 24u64
+    let cols = if cols_raw < 1u64 { 1u64 } else if cols_raw > 5u64 { 5u64 } else { cols_raw }
+    let eff_cols = if cols > ready_items.len() { ready_items.len() } else { cols }
+    let shown = std.num.min(ready_items.len(), eff_cols * 4u64)
+    let i: u64 = 0u64
+    loop {
+        if i >= shown { break }
+        let row_cells: Vec<str> = Vec.new()
+        let j: u64 = 0u64
+        loop {
+            if j >= eff_cols || i + j >= shown { break }
+            let pair = ready_items[i + j]
+            let idx_s = if pair.0 < 10u64 { " ${pair.0}" } else { "${pair.0}" }
+            row_cells.push("${paint(palette, .Dim, idx_s)} ${paint(palette, .Ok, "●")} ${paint(palette, .Value, pair.1)}")
+            j = j + 1u64
+        }
+        out.push(center_line(std.text.join(row_cells, "   "), width))
+        i = i + eff_cols
+    }
+    if ready_items.len() > shown {
+        out.push(center_line(paint(palette, .Dim, "+${ready_items.len() - shown} more ready · press ^P to browse all"), width))
+    }
+    out
+}
+
+priv fn home_action_item(palette: Palette, k: str, d: str) -> str {
+    "${paint(palette, .Label, k)} ${paint(palette, .Dim, d)}"
+}
+
+priv fn home_actions_block(palette: Palette, width: u64) -> Vec<str> {
+    let sep = "  ${paint(palette, .Dim, "·")}  "
+    let row1: Vec<str> = [
+        home_action_item(palette, "^O", "palette"),
+        home_action_item(palette, "^P", "agents"),
+        home_action_item(palette, "^T", "theme"),
+    ]
+    let row2: Vec<str> = [
+        home_action_item(palette, "status", "readiness"),
+        home_action_item(palette, "settings", "flags"),
+        home_action_item(palette, "?", "help"),
+    ]
+    let out: Vec<str> = [centered_section(palette, "Quick Actions", .Accent2, width)]
+    if width >= 48u64 {
+        out.push(center_line(std.text.join(row1, sep), width))
+        out.push(center_line(std.text.join(row2, sep), width))
+    } else {
+        for r in row1 { out.push(center_line(r, width)) }
+        for r in row2 { out.push(center_line(r, width)) }
+    }
+    out
+}

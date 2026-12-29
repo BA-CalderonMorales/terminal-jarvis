@@ -1,0 +1,95 @@
+namespace terminal_jarvis.cli
+
+pub fn parse_cli(args: Vec<str>) -> Parsed needs { std.sys.Stdio } fails { terminal_jarvis.contracts.Error } {
+    let extracted = extract_options(args)?
+    let action = parse_action(extracted.words, extracted.child, extracted.boundary)?
+    validate_options(action, extracted.options)?
+    let final_action: Action = if is_bare_launch(extracted.words, extracted.options) {
+        Action.Tui
+    } else {
+        match action {
+            .Version { verbose } => .Version { verbose: verbose || extracted.options.verbose },
+            .SelfUpdate { .. } => .SelfUpdate { dry_run: extracted.options.dry_run },
+            other => other,
+        }
+    }
+    Parsed { action: final_action, options: extracted.options }
+}
+
+priv fn parse_action(words: Vec<str>, child: Vec<str>, boundary: bool) -> Action fails { terminal_jarvis.contracts.Error } {
+    if words.is_empty() {
+        if boundary || !child.is_empty() {
+            fail terminal_jarvis.contracts.err("`--` requires run or direct harness invocation")
+        }
+        return .Help
+    }
+    if command_help_action(words) is .Some(help_act) {
+        if boundary || !child.is_empty() {
+            fail terminal_jarvis.contracts.err("`--` is valid only with run or direct harness invocation")
+        }
+        return help_act
+    }
+    let head = words[0u64]
+    let rest = tail_vec(words, 1u64)
+    let action: Action = match head {
+        "help" => parse_help_args(words)?,
+        "--help" | "-h" => exact_action(words, .Help, "terminal-jarvis --help")?,
+        "version" => parse_version_args(rest)?,
+        "--version" | "-v" if words.len() == 1u64 => .Version { verbose: false },
+        "-v" if words.len() == 2u64 && words[1u64] == "version" => .Version { verbose: false },
+        "--info" => exact_action(words, .Version { verbose: true }, "terminal-jarvis --info")?,
+        "list" | "tools" => exact_action(words, .List, "terminal-jarvis list")?,
+        "graveyard" => exact_action(words, .Graveyard, "terminal-jarvis graveyard")?,
+        "check" | "status" => exact_action(words, .Check, "terminal-jarvis check")?,
+        "tui" => exact_action(words, .Tui, "terminal-jarvis tui")?,
+        "current" => exact_action(words, .Current, "terminal-jarvis current")?,
+        "use" => .Use { harness: one_arg(words, "use")? },
+        "show" | "info" => .Show { harness: optional_one(words, "show")? },
+        "plan" => parse_plan_args(rest)?,
+        "run" => return parse_run_child(rest, child, boundary)?,
+        "install" => .Install { harness: optional_one(words, "install")? },
+        "uninstall" => .Uninstall { harness: optional_one(words, "uninstall")? },
+        "update" => .Update { harness: optional_one(words, "update")? },
+        "self-update" => exact_action(words, .SelfUpdate { dry_run: false }, "terminal-jarvis self-update")?,
+        "--update" => exact_action(words, .SelfUpdate { dry_run: false }, "terminal-jarvis --update")?,
+        "auth" => .Auth { args: valid_auth(rest)? },
+        "config" => .Config { args: valid_choice(rest, "config", ["show", "path", "reset"])? },
+        "cache" => .Cache { args: valid_choice(rest, "cache", ["status", "clear", "refresh"])? },
+        "security" => .Security { args: at_most_one(rest, "security [status|audit|<harness>]")? },
+        "gate" => .Gate { args: valid_gate(rest)? },
+        "settings" => .Settings { args: valid_settings(rest)? },
+        "templates" | "db" => exact_action(words, .Legacy { command: head.clone() }, "terminal-jarvis templates|db")?,
+        flag if flag.starts_with("-") => fail terminal_jarvis.contracts.err("unknown flag '${flag}'"),
+        harness => return parse_direct_child(harness, rest, child, boundary)?,
+    }
+    if boundary || !child.is_empty() {
+        fail terminal_jarvis.contracts.err("`--` is valid only with run or direct harness invocation")
+    }
+    action
+}
+
+priv fn validate_options(action: Action, options: Options) fails { terminal_jarvis.contracts.Error } {
+    let has_exec = options.dry_run || options.confirm.is_some() || options.allow_dangerous || options.no_input
+    if options.verbose && !(action is .Check | .Version { .. }) {
+        fail terminal_jarvis.contracts.err("--verbose is valid only with check and version")
+    }
+    if options.output == .Json {
+        let json_ok = action is .Help | .CommandHelp { .. } | .Version { .. } | .List | .Graveyard | .Check | .Current | .Show { .. } | .Plan { .. } | .Use { .. } | .Settings { .. } | .Gate { .. } | .Auth { .. } | .Config { .. } | .Cache { .. } | .Security { .. } | .Legacy { .. } | .SelfUpdate { .. } | .Update { .. } | .Install { .. } | .Uninstall { .. } | .Run { .. } | .Direct { .. }
+        if !json_ok {
+            fail terminal_jarvis.contracts.err("--json is not supported with this command")
+        }
+    }
+    if has_exec && !settings_preview_only(action, options) {
+        let exec_ok = action is .Run { .. } | .Direct { .. } | .Install { .. } | .Uninstall { .. } | .Update { .. } | .SelfUpdate { .. } | .Gate { .. }
+        if !exec_ok {
+            fail terminal_jarvis.contracts.err("execution flags are valid only with run, install, uninstall, update, self-update, or gate")
+        }
+    }
+}
+
+priv fn is_bare_launch(words: Vec<str>, options: Options) -> bool needs { std.sys.Stdio } {
+    words.is_empty()
+        && options == default_options()
+        && std.sys.Stdio.is_tty(1i32)
+        && std.sys.Stdio.is_tty(0i32)
+}

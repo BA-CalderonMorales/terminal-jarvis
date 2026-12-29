@@ -1,0 +1,45 @@
+namespace terminal_jarvis.diagnostics
+
+pub fn redact_process_text(value: str) -> str needs { std.sys.Env } {
+    let output = clean(value)
+    let pairs = [
+        ("HOME", "~"),
+        ("USERPROFILE", "~"),
+        ("TMPDIR", "$$TMP"),
+        ("TMP", "$$TMP"),
+        ("TEMP", "$$TMP"),
+    ]
+    for pair in pairs {
+        if std.sys.Env.var(pair.0) is .Some(prefix) {
+            output = replace_prefix_once(output, prefix, pair.1)
+        }
+    }
+    replace_prefix_once(output, std.sys.temp_dir(), "$$TMP")
+}
+
+pub fn redact_process_path(path: str) -> str needs { std.sys.Env } {
+    let home: Option<str> = match std.sys.Env.var("HOME") {
+        .Some(v) => .Some(v),
+        .None => std.sys.Env.var("USERPROFILE"),
+    }
+    if prefixed(path, home, "~") is .Some(v) {
+        return v
+    }
+    let tmp = std.sys.temp_dir()
+    if prefixed(path, .Some(tmp), "$$TMP") is .Some(_) {
+        let name = file_name_of(path)
+        return if name.is_empty() { "$$TMP" } else { "$$TMP/${clean(name)}" }
+    }
+    let name = file_name_of(path)
+    if name.is_empty() { "<path>" } else { clean(name) }
+}
+
+priv fn replace_prefix_once(value: str, prefix: str, label: str) -> str {
+    if prefix.len() <= 1u64 {
+        return value.clone()
+    }
+    let idx = try { value.find(prefix)? } catch { std.NotFound { .. } => return value.clone() }
+    let before: view str = value[0u64..idx]
+    let after: view str = value[(idx + prefix.len())..value.len()]
+    "${before}${label}${after}"
+}

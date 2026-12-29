@@ -1,0 +1,62 @@
+namespace terminal_jarvis.catalog
+
+pub fn build_harness(fields: Map<str, str>, move capabilities: Vec<terminal_jarvis.contracts.CapabilityPlan>) -> terminal_jarvis.contracts.Harness fails { terminal_jarvis.contracts.Error } {
+    check_harness_keys(fields)?
+    terminal_jarvis.contracts.Harness {
+        name: field_string(fields, "name")?,
+        display: field_string(fields, "display")?,
+        description: field_string(fields, "description")?,
+        binary: field_string(fields, "binary")?,
+        env_mode: terminal_jarvis.contracts.EnvMode.parse(field_string(fields, "env_mode")?)?,
+        env: field_list(fields, "env")?,
+        capabilities,
+        sunset: parse_sunset(fields)?,
+    }
+}
+
+pub fn build_capability(fields: Map<str, str>, capability: terminal_jarvis.contracts.Capability) -> terminal_jarvis.contracts.CapabilityPlan fails { terminal_jarvis.contracts.Error } {
+    check_plan_keys(fields)?
+    let command = field_string(fields, "command")?
+    let args = field_list(fields, "args")?
+    terminal_jarvis.contracts.CapabilityPlan {
+        capability,
+        summary: field_string(fields, "summary")?,
+        command: terminal_jarvis.contracts.CommandPlan.new(move command, move args),
+        support: terminal_jarvis.contracts.SupportState.parse(field_string(fields, "support")?)?,
+        evidence: terminal_jarvis.contracts.EvidenceMode.parse(field_string(fields, "evidence")?)?,
+        effect: terminal_jarvis.contracts.Effect.parse(field_string(fields, "effect")?)?,
+        network: field_bool(fields, "network")?,
+        interaction: terminal_jarvis.contracts.Interaction.parse(field_string(fields, "interaction")?)?,
+        platforms: field_list(fields, "platforms")?,
+        executable: field_string(fields, "executable")?,
+        source: field_string(fields, "source")?,
+        verified_at: field_string(fields, "verified_at")?,
+        package: field_optional_string(fields, "package")?,
+        uninstall: parse_uninstall(fields, capability)?,
+    }
+}
+
+priv fn parse_uninstall(fields: Map<str, str>, capability: terminal_jarvis.contracts.Capability) -> Option<terminal_jarvis.contracts.CommandPlan> fails { terminal_jarvis.contracts.Error } {
+    let command = field_optional_string(fields, "uninstall_command")?
+    let has_args = fields.contains("uninstall_args")
+    match (command, has_args) {
+        (.None, false) => .None,
+        (.Some(cmd), true) => {
+            if capability != .Download {
+                fail terminal_jarvis.contracts.err("uninstall keys belong only on download")
+            }
+            let args = field_list(fields, "uninstall_args")?
+            .Some(terminal_jarvis.contracts.CommandPlan.new(move cmd, move args))
+        }
+        _ => fail terminal_jarvis.contracts.err("uninstall_command and uninstall_args must appear together"),
+    }
+}
+
+priv fn field_bool(fields: Map<str, str>, key: str) -> bool fails { terminal_jarvis.contracts.Error } {
+    match fields.get_view(key) {
+        .Some("true") => true,
+        .Some("false") => false,
+        .Some(v) => fail terminal_jarvis.contracts.err("'${key}' must be true or false, got ${v}"),
+        .None => fail terminal_jarvis.contracts.err("missing '${key}'"),
+    }
+}

@@ -1,0 +1,80 @@
+namespace terminal_jarvis.contracts
+
+@derive(Eq, Show)
+pub struct CapabilityPlan {
+    pub capability: Capability
+    pub summary: str
+    pub command: CommandPlan
+    pub support: SupportState
+    pub evidence: EvidenceMode
+    pub effect: Effect
+    pub network: bool
+    pub interaction: Interaction
+    pub platforms: Vec<str>
+    pub executable: str
+    pub source: str
+    pub verified_at: str
+    pub package: Option<str>
+    pub uninstall: Option<CommandPlan>
+}
+
+@derive(Eq, Show)
+pub struct Harness {
+    pub name: str
+    pub display: str
+    pub description: str
+    pub binary: str
+    pub env_mode: EnvMode
+    pub env: Vec<str>
+    pub capabilities: Vec<CapabilityPlan>
+    pub sunset: Option<Sunset>
+}
+
+pub fn Harness.plan(h: Harness, capability: Capability) -> Option<view CapabilityPlan> {
+    for p in h.capabilities {
+        if p.capability == capability {
+            return .Some(p)
+        }
+    }
+    .None
+}
+
+pub fn Harness.is_sunset(h: Harness) -> bool {
+    h.sunset.is_some()
+}
+
+pub fn Harness.retirement_verb(h: Harness, today: str) -> Option<str> {
+    match h.sunset {
+        .Some(s) => .Some(s.verb(today)),
+        .None => .None,
+    }
+}
+
+pub fn Harness.retirement_adjective(h: Harness, today: str) -> Option<str> {
+    match h.sunset {
+        .Some(s) => .Some(s.adjective(today)),
+        .None => .None,
+    }
+}
+
+pub fn Harness.has_all_capabilities(h: Harness) -> bool {
+    for c in all_capabilities() {
+        if h.plan(c).is_none() {
+            return false
+        }
+    }
+    true
+}
+
+pub fn Harness.setup_hint(h: Harness) -> str {
+    if h.env_mode == .None || h.env.is_empty() {
+        return "no API key required"
+    }
+    let joined = std.text.join(h.env, ", ")
+    match h.env_mode {
+        .None => "no API key required",
+        .Optional => "optional: ${joined}",
+        .Any => "set one of: ${joined}",
+        .All => "set all of: ${joined}",
+    }
+}

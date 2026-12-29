@@ -1,0 +1,17 @@
+namespace terminal_jarvis.gates
+
+pub fn timeout_secs() -> u64 needs { std.sys.Env } {
+    parse_timeout(std.sys.Env.var("TERMINAL_JARVIS_GATE_TIMEOUT_SECS"))
+}
+
+pub fn parse_timeout(raw: Option<str>) -> u64 {
+    match raw {
+        .Some(v) => {
+            match terminal_jarvis.catalog.parse_ascii_u64(v.trim()) {
+                .Some(secs) => std.num.min(secs, 86_400u64),
+                .None => 300u64,
+            }
+        }
+        .None => 300u64,
+    }
+}

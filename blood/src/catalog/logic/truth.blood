@@ -1,0 +1,61 @@
+namespace terminal_jarvis.catalog
+
+priv fn known_platforms() -> Vec<str> {
+    [
+        "linux-x64-gnu",
+        "linux-arm64-gnu",
+        "macos-x64",
+        "macos-arm64",
+        "windows-x64-msvc",
+    ]
+}
+
+pub fn validate_truth(harness: str, plan: terminal_jarvis.contracts.CapabilityPlan, mut errors: Vec<str>) {
+    let cap_str = plan.capability.as_str()
+    let prefix = "${harness}:${cap_str}"
+    check_required(prefix, "executable", plan.executable, mut errors)
+    check_required(prefix, "source", plan.source, mut errors)
+    if plan.executable != plan.command.command {
+        errors.push("${prefix} executable must match command")
+    }
+    if !valid_utc(plan.verified_at) {
+        errors.push("${prefix} verified_at must be a UTC timestamp")
+    }
+    validate_evidence(prefix, plan, mut errors)
+    validate_platforms(prefix, plan, mut errors)
+    validate_command_truth(prefix, plan, mut errors)
+    validate_effect_truth(prefix, plan, mut errors)
+}
+
+priv fn validate_evidence(prefix: str, plan: terminal_jarvis.contracts.CapabilityPlan, mut errors: Vec<str>) {
+    let expected: terminal_jarvis.contracts.EvidenceMode = match plan.support {
+        .Verified => .DisposableReal,
+        .Manual => .Manual,
+        .Unsupported => .Unsupported,
+        .Expected | .Stub | .Disabled | .Unknown => .Deterministic,
+    }
+    if plan.evidence != expected {
+        errors.push("${prefix} support and evidence contradict")
+    }
+}
+
+priv fn validate_platforms(prefix: str, plan: terminal_jarvis.contracts.CapabilityPlan, mut errors: Vec<str>) {
+    let allowed = known_platforms()
+    let seen: Set<str> = Set.new()
+    for p in plan.platforms {
+        if !allowed.contains(p) {
+            errors.push("${prefix} has unknown platform ${p}")
+        } else if !seen.insert(p.clone()) {
+            errors.push("${prefix} has duplicate platform ${p}")
+        }
+    }
+    if (plan.support is .Unsupported | .Unknown) && !plan.platforms.is_empty() {
+        errors.push("${prefix} guarded state cannot claim a platform")
+    }
+}
+
+priv fn check_required(prefix: str, name: str, value: str, mut errors: Vec<str>) {
+    if value.trim().is_empty() {
+        errors.push("${prefix} has an empty ${name}")
+    }
+}

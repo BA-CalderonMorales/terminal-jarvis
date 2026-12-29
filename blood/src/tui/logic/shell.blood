@@ -1,0 +1,384 @@
+namespace terminal_jarvis.tui
+
+pub fn tui_resolve(input: str, harnesses: Vec<terminal_jarvis.contracts.Harness>) -> Resolved needs { std.sys.Stdio } {
+    let s = input.trim()
+    if s.is_empty() { return .Empty }
+    if s == "help" || s == "/help" || s == "?" { return .Help }
+    if s == "exit" || s == "quit" || s == "/exit" || s == "/quit" { return .Exit }
+    if s == "home" || s == "clear" || s == "/home" || s == "/clear" { return .Home }
+    if s == "list" || s == "/list" { return .List { filter: .None } }
+    if s.starts_with("list ") {
+        let f = s[5..s.len()].trim()
+        return .List { filter: if f.is_empty() { .None } else { .Some(f) } }
+    }
+    if s == "/debug" || s == "debug" { return .Debug { toggle: .None } }
+    if s == "/debug on" { return .Debug { toggle: .Some(true) } }
+    if s == "/debug off" { return .Debug { toggle: .Some(false) } }
+    if s == "converse" || s.starts_with("converse ") { return .Converse { raw: s.clone() } }
+    if s == "/theme" || s == "theme" { return .Theme { choice: .None } }
+    if s.starts_with("/theme ") { return .Theme { choice: .Some(s[7..s.len()].trim()) } }
+    if s.starts_with("theme ") { return .Theme { choice: .Some(s[6..s.len()].trim()) } }
+    if s.starts_with("/") {
+        let rest = s[1..s.len()].trim()
+        return parse_slash_tokens(rest)
+    }
+    if switcher_select(s, harnesses) is .Some(act) {
+        return .Run { action: act, options: terminal_jarvis.cli.default_options() }
+    }
+    for h in harnesses {
+        if h.name == s {
+            return .Run { action: .Use { harness: h.name.clone() }, options: terminal_jarvis.cli.default_options() }
+        }
+    }
+    parse_slash_tokens(s)
+}
+
+priv fn parse_slash_tokens(line: str) -> Resolved needs { std.sys.Stdio } {
+    let raw_parts = line.split(" ")
+    let tokens: Vec<str> = Vec.new()
+    for p in raw_parts {
+        let t = p.trim()
+        if !t.is_empty() { tokens.push(t) }
+    }
+    if tokens.is_empty() {
+        return .Empty
+    }
+    try {
+        let parsed = terminal_jarvis.cli.parse_cli(tokens)?
+        .Run { action: parsed.action, options: parsed.options }
+    } catch {
+        terminal_jarvis.contracts.Error { message } => .Error { message: "${message}; type /help for commands" },
+    }
+}
+
+priv fn split_lines_owned(text: str) -> Vec<str> {
+    let out: Vec<str> = Vec.new()
+    for ln in text.lines() {
+        out.push(ln.clone())
+    }
+    out
+}
+
+priv fn shell_boot_state(harnesses: Vec<terminal_jarvis.contracts.Harness>, state_home: str, options: terminal_jarvis.cli.Options, in_viewport: bool) -> TuiState needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Stdio, std.sys.Tty } {
+    let (theme_name, palette) = boot_theme()
+    let sz = term_size()
+    let body = home_render(harnesses, state_home, sz.inner_cols(), sz.rows, palette)
+    let active = fleet_active(state_home) ?? "none"
+    TuiState {
+        theme_name,
+        palette,
+        body,
+        view: .Home,
+        history: Vec.new(),
+        offset: 0u64,
+        align: .Center,
+        options: options.clone(),
+        debug: false,
+        hint: tui_modeline(false, false),
+        active_harness: active,
+        last_size: sz,
+        last_painted: .None,
+        in_viewport,
+        picker_shown: false,
+        editor: editor_new(),
+        mode: .Insert,
+    }
+}
+
+priv fn shell_paint_state(mut state: TuiState, harnesses: Vec<terminal_jarvis.contracts.Harness>, state_home: str) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Tty } {
+    let sz = term_size()
+    state.last_size = sz
+    let mode_s = match state.mode {
+        .Insert => paint(state.palette, .Accent, "INSERT"),
+        .Normal => paint(state.palette, .Warn, "NORMAL"),
+    }
+    let comp_role: Role = match state.mode {
+        .Insert => .Accent,
+        .Normal => .Warn,
+    }
+    let prefix = if state.active_harness == "none" { "tj" } else { state.active_harness.clone() }
+    let prompt_str = "${paint(state.palette, .Accent, prefix)} ${paint(state.palette, .Dim, "›")} ${state.editor.text}"
+    let prompt_cells = prefix.len() + 3u64 + visible_width(state.editor.text[0..state.editor.cursor]) + 1u64
+    let draft = Draft {
+        header: "${paint(state.palette, .Title, "Terminal Jarvis")}  ${paint(state.palette, .Dim, terminal_jarvis.context.VERSION)}",
+        cwd: cwd_label(),
+        tagline: paint(state.palette, .Dim, "theme:${state.theme_name}"),
+        section: state.view.title(),
+        body: state.body.clone(),
+        composer_left: mode_s,
+        composer_right: paint(state.palette, .Dim, "${harnesses.len()} harnesses"),
+        composer_role: comp_role,
+        prompt: prompt_str,
+        offset: state.offset,
+        hint: state.hint.clone(),
+        footer_right: paint(state.palette, .Dim, "active:${state.active_harness}"),
+        align: state.align,
+    }
+    let _ = state_home
+    let frame = paint_frame(sz, draft, state.palette)
+    let (settled, lp) = paint_parked(frame, sz, prompt_cells, state.last_painted)
+    state.last_painted = lp
+    write_stdout(settled)
+}
+
+priv fn shell_apply_line(input: str, mut state: TuiState, harnesses: Vec<terminal_jarvis.contracts.Harness>, catalog_root: str, state_home: str, mut raw_mode_opt: Option<std.sys.TtyMode>) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Process, std.sys.Stdio, std.sys.Tty, std.sys.Poll } {
+    let inner = state.last_size.inner_cols()
+    let resolved = tui_resolve(input, harnesses)
+    match resolved {
+        .Empty => true,
+        .Exit => false,
+        .Help => {
+            state.view = .Help
+            state.body = tui_help_lines(inner, state.palette)
+            state.align = .Center
+            state.offset = 0u64
+            state.picker_shown = false
+            state.hint = tui_modeline(false, state.debug)
+            true
+        }
+        .Home => {
+            state.view = .Home
+            state.body = home_render(harnesses, state_home, inner, state.last_size.rows, state.palette)
+            state.align = .Center
+            state.offset = 0u64
+            state.picker_shown = false
+            state.hint = tui_modeline(false, state.debug)
+            true
+        }
+        .List { filter } => {
+            let ready = fleet_ready_set(harnesses)
+            let active = fleet_active(state_home)
+            state.view = .Fleet
+            state.body = switcher_pick(harnesses, active, ready, filter, inner, state.palette)
+            state.align = .Top
+            state.offset = 0u64
+            state.picker_shown = true
+            state.hint = tui_modeline(true, state.debug)
+            true
+        }
+        .Debug { toggle } => {
+            state.debug = toggle ?? !state.debug
+            state.options.narrate = state.debug
+            state.hint = tui_modeline(false, state.debug)
+            let msg = "debug view ${if state.debug { "on" } else { "off" }}"
+            state.body.push(msg)
+            true
+        }
+        .Theme { choice } => {
+            let msg = match choice {
+                .None => "themes: ${std.text.join(theme_names(), ", ")} (active: ${state.theme_name})",
+                .Some(name) => match lookup_theme(name) {
+                    .Some((tn, pal)) => {
+                        state.theme_name = tn
+                        state.palette = pal
+                        "theme switched to ${state.theme_name}"
+                    }
+                    .None => "unknown theme '${name}'; available: ${std.text.join(theme_names(), ", ")}",
+                },
+            }
+            state.view = .Theme
+            state.body = [center_line(paint(state.palette, .Accent, msg), inner)]
+            state.align = .Center
+            state.offset = 0u64
+            true
+        }
+        .Converse { raw } => {
+            let _ = raw
+            state.view = .Output { title: "Converse" }
+            state.body = [center_line(paint(state.palette, .Dim, "converse <turns> <a> <b> <topic> --allow-dangerous"), inner)]
+            state.align = .Center
+            state.offset = 0u64
+            true
+        }
+        .Error { message } => {
+            state.view = .Output { title: "Error" }
+            state.body = [paint(state.palette, .Err, message)]
+            state.align = .Top
+            state.offset = 0u64
+            true
+        }
+        .Run { action, options } => {
+            if action == .Check {
+                state.view = .Status
+                state.body = tui_status_lines(harnesses, state_home, inner, state.palette)
+                state.align = .Top
+                state.offset = 0u64
+                state.picker_shown = false
+                return true
+            }
+            if action is .Settings { args } && args.is_empty() {
+                state.view = .Settings
+                state.body = render_settings_lines(state_home, inner, state.palette)
+                state.align = .Center
+                state.offset = 0u64
+                return true
+            }
+            let merged = terminal_jarvis.cli.Options {
+                output: .Rich,
+                no_color: false,
+                verbose: state.options.verbose || options.verbose,
+                dry_run: state.options.dry_run || options.dry_run,
+                no_input: state.options.no_input || options.no_input,
+                confirm: if options.confirm.is_some() { options.confirm.clone() } else { state.options.confirm.clone() },
+                allow_dangerous: state.options.allow_dangerous || options.allow_dangerous,
+                narrate: state.debug,
+            }
+            let is_live = action is .Run { .. } | .Direct { .. } | .Install { .. } | .Uninstall { .. } | .Update { .. }
+            if is_live && state.in_viewport {
+                if raw_mode_opt is .Some(m) {
+                    raw_leave(m)
+                    raw_mode_opt = .None
+                }
+                alt_leave()
+            }
+            let parsed = terminal_jarvis.cli.Parsed { action, options: merged }
+            let style = terminal_jarvis.cli.style_from_env(false, false)
+            let output_lines: Vec<str> = try {
+                let resp = terminal_jarvis.cli.execute(parsed, catalog_root, state_home, style, inner)?
+                split_lines_owned(resp.body)
+            } catch {
+                f => [paint(state.palette, .Err, f.rendered())],
+            }
+            if is_live && state.in_viewport {
+                alt_enter()
+                raw_mode_opt = raw_enter()
+                state.last_painted = .None
+            }
+            state.active_harness = fleet_active(state_home) ?? "none"
+            state.view = .Output { title: "Output" }
+            state.body = output_lines
+            state.align = .Top
+            state.offset = 0u64
+            state.picker_shown = false
+            state.hint = tui_modeline(false, state.debug)
+            true
+        }
+    }
+}
+
+pub fn shell_run(harnesses: Vec<terminal_jarvis.contracts.Harness>, catalog_root: str, state_home: str, options: terminal_jarvis.cli.Options) needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Process, std.sys.Stdio, std.sys.Tty, std.sys.Poll } {
+    let sz0 = term_size()
+    let in_vp = sz0.usable()
+    let state = shell_boot_state(harnesses, state_home, options, in_vp)
+    let raw_mode_opt: Option<std.sys.TtyMode> = .None
+    if in_vp {
+        alt_enter()
+        raw_mode_opt = raw_enter()
+    }
+    defer {
+        if raw_mode_opt is .Some(m) {
+            raw_leave(m)
+        }
+        if in_vp {
+            alt_leave()
+        }
+    }
+    if !in_vp {
+        write_stdout("Terminal Jarvis ${terminal_jarvis.context.VERSION} (chat mode)\n")
+        loop {
+            let line = match read_line_chat("${state.active_harness}> ") {
+                .Some(l) => l,
+                .None => break,
+            }
+            let keep = shell_apply_line(line, mut state, harnesses, catalog_root, state_home, mut raw_mode_opt)
+            for ln in state.body { write_stdout("${ln}\n") }
+            if !keep { break }
+        }
+        return ()
+    }
+    let names: Vec<str> = Vec.new()
+    for h in harnesses { names.push(h.name.clone()) }
+    let hist_idx: u64 = 0u64
+    loop {
+        shell_paint_state(mut state, harnesses, state_home)
+        let key = read_key_polled(state.last_size)
+        if key == .Resized {
+            let cur = term_size()
+            state.last_size = cur
+            state.offset = clamp_offset(state.offset, state.body.len(), cur.body_rows())
+            continue
+        }
+        if key == .Dead { break }
+        if key == (Key.Ctrl { ch: 0x74u32 }) {
+            let (tn, pal) = cycle_theme_name(state.theme_name)
+            state.theme_name = tn
+            state.palette = pal
+            continue
+        }
+        if key == (Key.Ctrl { ch: 0x6Fu32 }) {
+            if open_command_palette(mut state) is .Some(cmd) {
+                let keep = shell_apply_line(cmd, mut state, harnesses, catalog_root, state_home, mut raw_mode_opt)
+                if !keep { break }
+            }
+            continue
+        }
+        if key == (Key.Ctrl { ch: 0x70u32 }) {
+            let _ = shell_apply_line("list", mut state, harnesses, catalog_root, state_home, mut raw_mode_opt)
+            continue
+        }
+        match state.mode {
+            .Normal => match key {
+                .Escape | .Char { ch: 0x69u32 } => { state.mode = .Insert }
+                .Char { ch: 0x71u32 } => break,
+                .Char { ch: 0x6Au32 } | .Down => {
+                    let max_o = max_offset(state.body.len(), state.last_size.body_rows())
+                    if state.offset < max_o { state.offset = state.offset + 1u64 }
+                }
+                .Char { ch: 0x6Bu32 } | .Up => {
+                    if state.offset > 0u64 { state.offset = state.offset - 1u64 }
+                }
+                .Char { ch: 0x68u32 } => { let _ = shell_apply_line("home", mut state, harnesses, catalog_root, state_home, mut raw_mode_opt) }
+                .Char { ch: 0x6Cu32 } => { let _ = shell_apply_line("list", mut state, harnesses, catalog_root, state_home, mut raw_mode_opt) }
+                .Char { ch: 0x73u32 } => { let _ = shell_apply_line("status", mut state, harnesses, catalog_root, state_home, mut raw_mode_opt) }
+                .Char { ch: 0x2Cu32 } => { let _ = shell_apply_line("settings", mut state, harnesses, catalog_root, state_home, mut raw_mode_opt) }
+                .Char { ch: 0x3Fu32 } => { let _ = shell_apply_line("help", mut state, harnesses, catalog_root, state_home, mut raw_mode_opt) }
+                _ => (),
+            },
+            .Insert => match key {
+                .Escape => { state.mode = .Normal }
+                .Interrupt => { editor_clear(mut state.editor) }
+                .ClearLine => { editor_clear(mut state.editor) }
+                .Backspace => { editor_backspace(mut state.editor) }
+                .Delete => { editor_delete(mut state.editor) }
+                .Left | .Ctrl { ch: 0x62u32 } => { editor_move_left(mut state.editor) }
+                .Right | .Ctrl { ch: 0x66u32 } => { editor_move_right(mut state.editor) }
+                .Home | .Ctrl { ch: 0x61u32 } => { state.editor.cursor = 0u64 }
+                .End | .Ctrl { ch: 0x65u32 } => { state.editor.cursor = state.editor.text.len() }
+                .Ctrl { ch: 0x77u32 } => { editor_kill_word(mut state.editor) }
+                .Ctrl { ch: 0x6Bu32 } => { editor_kill_end(mut state.editor) }
+                .Tab => {
+                    if complete_suggestion(state.editor.text, names) is .Some(s) {
+                        editor_rewrite(mut state.editor, s)
+                    }
+                }
+                .Up => {
+                    if hist_idx > 0u64 {
+                        hist_idx = hist_idx - 1u64
+                        editor_rewrite(mut state.editor, state.history[hist_idx])
+                    }
+                }
+                .Down => {
+                    if hist_idx + 1u64 < state.history.len() {
+                        hist_idx = hist_idx + 1u64
+                        editor_rewrite(mut state.editor, state.history[hist_idx])
+                    } else {
+                        hist_idx = state.history.len()
+                        editor_clear(mut state.editor)
+                    }
+                }
+                .Enter => {
+                    let line = state.editor.text.clone()
+                    editor_clear(mut state.editor)
+                    if !line.is_empty() {
+                        state.history.push(line.clone())
+                        hist_idx = state.history.len()
+                    }
+                    let keep = shell_apply_line(line, mut state, harnesses, catalog_root, state_home, mut raw_mode_opt)
+                    if !keep { break }
+                }
+                .Char { ch } => { editor_insert(mut state.editor, ch) }
+                _ => (),
+            },
+        }
+    }
+}

@@ -1,0 +1,89 @@
+namespace terminal_jarvis.cli
+
+@derive(Copy, Eq, Show)
+pub struct Style {
+    pub plain: bool
+    pub no_color: bool
+    pub stdout_tty: bool
+    pub stderr_tty: bool
+    pub env_no_color: bool
+    pub dumb_term: bool
+}
+
+pub fn style_from_env(plain: bool, no_color: bool) -> Style needs { std.sys.Env, std.sys.Stdio } {
+    let stdout_tty = std.sys.Stdio.is_tty(1i32)
+    let stderr_tty = std.sys.Stdio.is_tty(2i32)
+    let env_no_color = std.sys.Env.var("NO_COLOR").is_some()
+    let dumb_term = std.sys.Env.var("TERM") == .Some("dumb")
+    Style {
+        plain,
+        no_color: no_color || plain,
+        stdout_tty,
+        stderr_tty,
+        env_no_color,
+        dumb_term,
+    }
+}
+
+pub fn style_plain() -> Style {
+    Style {
+        plain: true,
+        no_color: true,
+        stdout_tty: false,
+        stderr_tty: false,
+        env_no_color: false,
+        dumb_term: false,
+    }
+}
+
+pub fn Style.color_out(s: Style) -> bool {
+    s.stdout_tty && !s.no_color && !s.env_no_color && !s.dumb_term
+}
+
+pub fn Style.color_err(s: Style) -> bool {
+    s.stderr_tty && !s.no_color && !s.env_no_color && !s.dumb_term
+}
+
+priv fn paint(enabled: bool, value: str, code: str) -> str {
+    if enabled {
+        "\x1b[${code}m${value}\x1b[0m"
+    } else {
+        value.clone()
+    }
+}
+
+pub fn Style.heading(s: Style, value: str) -> str {
+    paint(s.color_out(), value, "1;36")
+}
+
+pub fn Style.label(s: Style, value: str) -> str {
+    paint(s.color_out(), value, "1;37")
+}
+
+pub fn Style.success(s: Style, value: str) -> str {
+    paint(s.color_out(), value, "1;32")
+}
+
+pub fn Style.warning(s: Style, value: str) -> str {
+    paint(s.color_out(), value, "1;33")
+}
+
+pub fn Style.dim(s: Style, value: str) -> str {
+    paint(s.color_out(), value, "2")
+}
+
+pub fn Style.error(s: Style, value: str) -> str {
+    let text = paint(s.color_err(), "error: ${value}", "1;31")
+    "${text}\n"
+}
+
+pub fn Style.banner(s: Style, title: str, subtitle: str) -> str {
+    if s.plain {
+        return "${title}\n${subtitle}\n\n"
+    }
+    "${s.heading(title)}\n${paint(s.color_out(), subtitle, "2")}\n\n"
+}
+
+pub fn Style.diagnostic_decisions(s: Style) -> (bool, bool, bool) {
+    (s.stdout_tty, s.stderr_tty, s.color_out())
+}

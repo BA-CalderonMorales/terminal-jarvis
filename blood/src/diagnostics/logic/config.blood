@@ -1,0 +1,73 @@
+namespace terminal_jarvis.diagnostics
+
+pub struct ConfigResult {
+    pub record: Record
+    pub active: Option<str>
+    pub valid: bool
+}
+
+pub fn inspect_config(input: DiagnosticInput, redact: Redactor) -> ConfigResult needs { std.sys.Fs } {
+    let path = input.config
+    let value = redact.full(path)
+    let data = try {
+        std.sys.Fs.read_text(path)?
+    } catch {
+        std.Malformed { .. } => {
+            return ConfigResult {
+                record: config_record(.Malformed, value),
+                active: .None,
+                valid: false,
+            }
+        }
+        e => {
+            let code = io_code(e)
+            return ConfigResult {
+                record: config_record(code, value),
+                active: .None,
+                valid: code == .Missing,
+            }
+        }
+    }
+    let parsed: Option<str> = try {
+        terminal_jarvis.context.parse_session(data)?
+    } catch {
+        terminal_jarvis.context.ParseError.Malformed => {
+            return ConfigResult {
+                record: config_record(.Malformed, value),
+                active: .None,
+                valid: false,
+            }
+        }
+        terminal_jarvis.context.ParseError.Conflicting => {
+            return ConfigResult {
+                record: config_record(.Conflicting, value),
+                active: .None,
+                valid: false,
+            }
+        }
+    }
+    match parsed {
+        .None => ConfigResult { record: config_record(.Empty, value), active: .None, valid: true },
+        .Some(active) => {
+            let conflict = match input.active_harness {
+                .Some(cur) => cur != active,
+                .None => false,
+            }
+            let code: Code = if conflict { .Conflicting } else { .Ready }
+            ConfigResult { record: config_record(code, value), active: .Some(active), valid: code == .Ready }
+        }
+    }
+}
+
+priv fn config_record(code: Code, value: str) -> Record {
+    let sev: Severity = match code {
+        .Ready | .Missing | .Empty => .Info,
+        _ => .Error,
+    }
+    let rec = Record.new("state.config", code, sev, value)
+    if sev == .Error {
+        rec.with_action("repair or remove the local session config")
+    } else {
+        rec
+    }
+}

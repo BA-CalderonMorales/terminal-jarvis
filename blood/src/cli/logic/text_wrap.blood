@@ -1,0 +1,87 @@
+namespace terminal_jarvis.cli
+
+pub fn wrap_text(text: str, width: u64) -> Vec<str> {
+    let target = if width == 0u64 { 1u64 } else { width }
+    let lines: Vec<str> = Vec.new()
+    for para in text.lines() {
+        let line = ""
+        let cells: u64 = 0u64
+        for word in split_ws_cli(para) {
+            let word_w = cells_of(word)
+            if cells > 0u64 && cells + 1u64 + word_w <= target {
+                line.push(" ")
+                line.push(word)
+                cells = cells + 1u64 + word_w
+                continue
+            }
+            if cells > 0u64 {
+                lines.push(line)
+                line = ""
+                cells = 0u64
+            }
+            let rest = word.clone()
+            loop {
+                if cells_of(rest) + cells <= target {
+                    break
+                }
+                let budget = if target > cells { target - cells } else { 0u64 }
+                let split_at = split_cell_index(rest, budget)
+                line.push(rest[0u64..split_at])
+                lines.push(line)
+                line = ""
+                cells = 0u64
+                rest = rest[split_at..rest.len()].clone()
+            }
+            line.push(rest)
+            cells = cells + cells_of(rest)
+        }
+        lines.push(line)
+    }
+    if lines.is_empty() {
+        lines.push("")
+    }
+    lines
+}
+
+pub fn split_ws_cli(s: str) -> Vec<str> {
+    let out: Vec<str> = Vec.new()
+    let cur = std.bytes.Bytes.new()
+    let i: u64 = 0u64
+    let n = s.len()
+    loop {
+        if i >= n { break }
+        let b = s.byte(i)
+        if b == 32u8 || b == 9u8 || b == 10u8 || b == 13u8 {
+            if !cur.is_empty() {
+                let w = try { cur.to_str()? } catch { std.Malformed { .. } => "" }
+                out.push(w)
+                cur = std.bytes.Bytes.new()
+            }
+        } else {
+            cur.push_byte(b)
+        }
+        i = i + 1u64
+    }
+    if !cur.is_empty() {
+        let w = try { cur.to_str()? } catch { std.Malformed { .. } => "" }
+        out.push(w)
+    }
+    out
+}
+
+priv fn split_cell_index(rest: str, budget: u64) -> u64 {
+    let taken: u64 = 0u64
+    let i: u64 = 0u64
+    let n = rest.len()
+    loop {
+        if i >= n { break }
+        let d = std.text.decode_char(rest, i)
+        let glyph = char_cells(d.c)
+        if taken > 0u64 && taken + glyph > budget {
+            return i
+        }
+        taken = taken + glyph
+        i = i + d.len
+    }
+    n
+}

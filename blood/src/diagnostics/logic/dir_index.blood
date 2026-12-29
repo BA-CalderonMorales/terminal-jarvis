@@ -1,0 +1,40 @@
+namespace terminal_jarvis.diagnostics
+
+pub struct DirIndex {
+    priv dirs: Vec<(str, Set<str>)>
+}
+
+pub fn DirIndex.from_paths(paths: Vec<str>) -> DirIndex needs { std.sys.Fs } {
+    let seen: Set<str> = Set.new()
+    let dirs: Vec<(str, Set<str>)> = Vec.new()
+    for p in paths {
+        if !seen.insert(p.clone()) {
+            continue
+        }
+        let entries = try {
+            std.sys.Fs.list(p)?
+        } catch {
+            std.sys.IoError { .. } => continue,
+        }
+        let names: Set<str> = Set.new()
+        for e in entries {
+            let _ = names.insert(e.name.clone())
+        }
+        dirs.push((p.clone(), move names))
+    }
+    DirIndex { dirs }
+}
+
+pub fn DirIndex.locate(idx: DirIndex, candidates: Vec<str>) -> Vec<str> {
+    let found: Vec<str> = Vec.new()
+    for pair in idx.dirs {
+        let dir = pair.0
+        let names = pair.1
+        for cand in candidates {
+            if names.contains(cand) {
+                found.push(std.path.join(dir, cand))
+            }
+        }
+    }
+    found
+}

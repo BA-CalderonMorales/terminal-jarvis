@@ -1,0 +1,73 @@
+namespace terminal_jarvis.catalog
+
+priv fn harness_required_keys() -> Vec<str> {
+    ["name", "display", "description", "binary", "env_mode", "env"]
+}
+
+priv fn plan_required_keys() -> Vec<str> {
+    [
+        "summary",
+        "command",
+        "args",
+        "support",
+        "evidence",
+        "effect",
+        "network",
+        "interaction",
+        "platforms",
+        "executable",
+        "source",
+        "verified_at",
+    ]
+}
+
+priv fn plan_optional_keys() -> Vec<str> {
+    ["package", "uninstall_command", "uninstall_args"]
+}
+
+priv fn sunset_keys() -> Vec<str> {
+    ["sunset_at", "sunset_note", "sunset_replaced_by"]
+}
+
+pub fn exact_fields(fields: Map<str, str>, expected: Vec<str>) fails { terminal_jarvis.contracts.Error } {
+    let actual = sorted_keys(fields)
+    let want = expected.clone()
+    want.sort()
+    if actual != want {
+        let want_s = std.text.join(want, ", ")
+        let actual_s = std.text.join(actual, ", ")
+        fail terminal_jarvis.contracts.err("metadata keys must be exactly ${want_s}; found ${actual_s}")
+    }
+}
+
+pub fn check_plan_keys(fields: Map<str, str>) fails { terminal_jarvis.contracts.Error } {
+    let req = plan_required_keys()
+    let opt = plan_optional_keys()
+    let missing: Vec<str> = Vec.new()
+    for k in req {
+        if !fields.contains(k) {
+            missing.push(k.clone())
+        }
+    }
+    let unknown: Vec<str> = Vec.new()
+    for k in sorted_keys(fields) {
+        if !req.contains(k) && !opt.contains(k) {
+            unknown.push(k.clone())
+        }
+    }
+    if !missing.is_empty() || !unknown.is_empty() {
+        let miss_s = std.text.join(missing, ", ")
+        let unk_s = std.text.join(unknown, ", ")
+        fail terminal_jarvis.contracts.err("plan keys must be the required set plus optional keys; missing ${miss_s}, unknown ${unk_s}")
+    }
+}
+
+pub fn check_harness_keys(fields: Map<str, str>) fails { terminal_jarvis.contracts.Error } {
+    let expected = harness_required_keys()
+    for k in sunset_keys() {
+        if fields.contains(k) {
+            expected.push(k.clone())
+        }
+    }
+    exact_fields(fields, expected)?
+}

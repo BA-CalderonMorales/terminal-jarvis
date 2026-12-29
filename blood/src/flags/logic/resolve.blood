@@ -1,0 +1,48 @@
+namespace terminal_jarvis.flags
+
+pub fn env_name(flag_name: str) -> str {
+    let upper = ascii_upper(flag_name).replace("-", "_")
+    "${ENV_PREFIX}${upper}"
+}
+
+priv fn ascii_upper(input: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(input.len())
+    let i: u64 = 0u64
+    let n = input.len()
+    loop {
+        if i >= n {
+            break
+        }
+        let b = input.byte(i)
+        if b >= 97u8 && b <= 122u8 {
+            out.push_byte(b - 32u8)
+        } else {
+            out.push_byte(b)
+        }
+        i = i + 1u64
+    }
+    try { out.to_str()? } catch { _ => input.clone() }
+}
+
+pub fn parse_switch(value: str) -> Option<bool> {
+    let lower = terminal_jarvis.context.ascii_lower(value.trim())
+    match lower {
+        "1" | "on" | "true" => .Some(true),
+        "0" | "off" | "false" => .Some(false),
+        _ => .None,
+    }
+}
+
+pub fn resolve_flag(flag: Flag, choices: Map<str, bool>, lookup: str -> Option<str> from { lookup }) -> Resolved {
+    let from_env: Option<bool> = match lookup(env_name(flag.name)) {
+        .Some(v) => parse_switch(v),
+        .None => .None,
+    }
+    match from_env {
+        .Some(v) => Resolved { flag: flag.clone(), enabled: v, source: .Env },
+        .None => match choices.get_view(flag.name) {
+            .Some(v) => Resolved { flag: flag.clone(), enabled: v, source: .Settings },
+            .None => Resolved { flag: flag.clone(), enabled: flag.default, source: .Default },
+        },
+    }
+}

@@ -1,0 +1,47 @@
+namespace terminal_jarvis.catalog
+
+pub fn load_embedded() -> Vec<terminal_jarvis.contracts.Harness> fails { terminal_jarvis.contracts.Error } {
+    let grouped: Map<str, Map<str, str>> = Map.new()
+    for pair in embedded_files() {
+        let path = pair.0
+        let data = pair.1
+        let slash = try { path.find("/")? } catch { _ => continue }
+        let name: view str = path[0u64..slash]
+        let file: view str = path[(slash + 1u64)..path.len()]
+        let entry: Map<str, str> = match grouped.get_view(name) {
+            .Some(existing) => existing.to_owned(),
+            .None => Map.new(),
+        }
+        entry.insert(file.to_owned(), data.clone())
+        grouped.insert(name.to_owned(), move entry)
+    }
+    let names: Vec<str> = Vec.new()
+    for k in grouped.keys_view() {
+        names.push(k.clone())
+    }
+    names.sort()
+    let harnesses: Vec<terminal_jarvis.contracts.Harness> = Vec.new()
+    for name in names {
+        let files = match grouped.get_view(name) {
+            .Some(f) => f,
+            .None => continue,
+        }
+        let meta = fields_from_map(files, "index.toml")?
+        let caps: Vec<terminal_jarvis.contracts.CapabilityPlan> = Vec.new()
+        for cap in terminal_jarvis.contracts.all_capabilities() {
+            let cap_path = "${cap.as_str()}/index.toml"
+            let data = fields_from_map(files, cap_path)?
+            caps.push(build_capability(data, cap)?)
+        }
+        harnesses.push(build_harness(meta, move caps)?)
+    }
+    checked(move harnesses)?
+}
+
+priv fn fields_from_map(files: Map<str, str>, path: str) -> Map<str, str> fails { terminal_jarvis.contracts.Error } {
+    let data = match files.get_view(path) {
+        .Some(v) => v,
+        .None => fail terminal_jarvis.contracts.err("missing ${path}"),
+    }
+    parse_fields(data)?
+}

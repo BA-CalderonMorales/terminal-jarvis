@@ -1,0 +1,33 @@
+namespace terminal_jarvis.cli
+
+pub fn gate_skip_allow(no_input: bool, promptable: bool, confirmed: bool) -> bool {
+    promptable && !no_input && confirmed
+}
+
+pub fn gate_skip_route(options: Options, verdict: terminal_jarvis.gates.Verdict, target: str) needs { std.sys.Env, std.sys.Stdio } fails { Failure } {
+    match verdict {
+        .Passed => (),
+        .Blocked { message } => fail fail_safety("gate_blocked", message, "run `terminal-jarvis gate status`"),
+        .Interrupted { gate } => {
+            if !gate_skip_consent(options, target)? {
+                fail fail_safety("gate_interrupted", terminal_jarvis.gates.interrupted_message(gate), "run `terminal-jarvis gate status`")
+            }
+        }
+    }
+}
+
+priv fn gate_skip_consent(options: Options, target: str) -> bool needs { std.sys.Env, std.sys.Stdio } fails { Failure } {
+    let promptable = std.sys.Stdio.is_tty(0i32)
+    if options.no_input || !promptable {
+        return false
+    }
+    let _ = try {
+        std.sys.Stdio.write_err_bytes("Security scan interrupted. Skip the scan and continue with ${target}? [y/N] ")?
+    } catch {
+        std.sys.IoError { .. } => fail fail_state("gate_skip_prompt_failed", "cannot write skip prompt", "retry the command"),
+    }
+    let answer = read_stdin_line()?
+    let norm = terminal_jarvis.context.ascii_lower(answer.trim())
+    let confirmed = norm == "y" || norm == "yes"
+    gate_skip_allow(options.no_input, promptable, confirmed)
+}

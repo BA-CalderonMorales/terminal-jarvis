@@ -1,0 +1,23 @@
+namespace terminal_jarvis.cli
+
+pub fn json_escape(value: str) -> str {
+    let inner = terminal_jarvis.diagnostics.json_quote(value)
+    if inner.len() >= 2u64 {
+        inner[1u64..(inner.len() - 1u64)].clone()
+    } else {
+        ""
+    }
+}
+
+pub fn json_envelope(command: str, code: i32, data: str) -> str {
+    let ok_s = if code == 0i32 { "true" } else { "false" }
+    "{\"schema_version\":1,\"command\":\"${json_escape(command)}\",\"ok\":${ok_s},\"exit_code\":${code},\"data\":${data},\"error\":null}\n"
+}
+
+pub fn json_outcome(command: str, code: i32, body: str) -> str {
+    json_envelope(command, code, "{\"text\":\"${json_escape(body)}\"}")
+}
+
+pub fn json_failure(command: str, exit_code: i32, code: str, message: str, next_action: str) -> str {
+    "{\"schema_version\":1,\"command\":\"${json_escape(command)}\",\"ok\":false,\"exit_code\":${exit_code},\"data\":null,\"error\":{\"code\":\"${json_escape(code)}\",\"message\":\"${json_escape(message)}\",\"next_action\":\"${json_escape(next_action)}\"}}\n"
+}

@@ -1,0 +1,4 @@
+// Public face of the runtime domain.
+namespace terminal_jarvis.runtime
+
+pub const CANCELLED: i32 = 130i32

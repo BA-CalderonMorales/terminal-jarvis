@@ -1,0 +1,89 @@
+namespace terminal_jarvis.catalog
+
+pub fn valid_utc(value: str) -> bool {
+    if value.len() != 20u64
+        || value.byte(4u64) != 45u8
+        || value.byte(7u64) != 45u8
+        || value.byte(10u64) != 84u8
+        || value.byte(13u64) != 58u8
+        || value.byte(16u64) != 58u8
+        || value.byte(19u64) != 90u8
+    {
+        return false
+    }
+    let i: u64 = 0u64
+    loop {
+        if i >= 20u64 {
+            break
+        }
+        let is_sep = i == 4u64 || i == 7u64 || i == 10u64 || i == 13u64 || i == 16u64 || i == 19u64
+        let b = value.byte(i)
+        if !is_sep && (b < 48u8 || b > 57u8) {
+            return false
+        }
+        i = i + 1u64
+    }
+    valid_range(value, 5u64, 7u64, 1u64, 12u64)
+        && valid_range(value, 8u64, 10u64, 1u64, 31u64)
+        && valid_range(value, 11u64, 13u64, 0u64, 23u64)
+        && valid_range(value, 14u64, 16u64, 0u64, 59u64)
+        && valid_range(value, 17u64, 19u64, 0u64, 59u64)
+        && valid_date(value)
+}
+
+priv fn valid_range(value: str, start: u64, end: u64, min: u64, max: u64) -> bool {
+    match parse_ascii_u64(value[start..end]) {
+        .Some(v) => v >= min && v <= max,
+        .None => false,
+    }
+}
+
+pub fn date_day(value: str) -> Option<i64> {
+    if !valid_utc(value) {
+        return .None
+    }
+    let year = (parse_ascii_u64(value[0u64..4u64]) ?? 0u64).to_i64()
+    let month = (parse_ascii_u64(value[5u64..7u64]) ?? 0u64).to_i64()
+    let day = (parse_ascii_u64(value[8u64..10u64]) ?? 0u64).to_i64()
+    let adjusted_year = year - if month <= 2i64 { 1i64 } else { 0i64 }
+    let era = if adjusted_year >= 0i64 {
+        adjusted_year / 400i64
+    } else {
+        (adjusted_year - 399i64) / 400i64
+    }
+    let year_of_era = adjusted_year - era * 400i64
+    let shifted_month = month + if month > 2i64 { -3i64 } else { 9i64 }
+    let day_of_year = (153i64 * shifted_month + 2i64) / 5i64 + day - 1i64
+    let day_of_era = year_of_era * 365i64 + year_of_era / 4i64 - year_of_era / 100i64 + day_of_year
+    .Some(era * 146_097i64 + day_of_era - 719_468i64)
+}
+
+pub fn freshness_status(plan: terminal_jarvis.contracts.CapabilityPlan) -> str needs { std.sys.Clock } {
+    freshness_at(plan, today_utc())
+}
+
+pub fn freshness_at(plan: terminal_jarvis.contracts.CapabilityPlan, today: str) -> str {
+    if !matches_freshness_claim(plan.support) {
+        return "not-required"
+    }
+    let verified = match date_day(plan.verified_at) {
+        .Some(d) => d,
+        .None => return "invalid",
+    }
+    let current = match date_day(today) {
+        .Some(d) => d,
+        .None => return "unknown-clock",
+    }
+    let age = current - verified
+    if age < 0i64 {
+        "future"
+    } else if age <= 90i64 {
+        "fresh"
+    } else {
+        "stale"
+    }
+}
+
+priv fn matches_freshness_claim(support: terminal_jarvis.contracts.SupportState) -> bool {
+    support is .Verified | .Expected
+}

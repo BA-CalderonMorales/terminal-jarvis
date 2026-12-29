@@ -1,0 +1,47 @@
+namespace terminal_jarvis.flags
+
+@derive(Copy, Eq, Show)
+pub enum Stage {
+    Stable,
+    Preview,
+    Labs,
+}
+
+pub fn Stage.as_str(s: Stage) -> str {
+    match s {
+        .Stable => "stable",
+        .Preview => "preview",
+        .Labs => "labs",
+    }
+}
+
+@derive(Eq, Show)
+pub struct Flag {
+    pub name: str
+    pub default: bool
+    pub stage: Stage
+    pub description: str
+    pub since: str
+}
+
+@derive(Copy, Eq, Show)
+pub enum Source {
+    Default,
+    Settings,
+    Env,
+}
+
+pub fn Source.as_str(s: Source) -> str {
+    match s {
+        .Default => "default",
+        .Settings => "settings",
+        .Env => "env",
+    }
+}
+
+@derive(Eq, Show)
+pub struct Resolved {
+    pub flag: Flag
+    pub enabled: bool
+    pub source: Source
+}

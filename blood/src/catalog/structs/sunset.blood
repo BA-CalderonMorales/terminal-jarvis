@@ -1,0 +1,20 @@
+namespace terminal_jarvis.catalog
+
+pub fn parse_sunset(fields: Map<str, str>) -> Option<terminal_jarvis.contracts.Sunset> fails { terminal_jarvis.contracts.Error } {
+    let at = field_optional_string(fields, "sunset_at")?
+    let note = field_optional_string(fields, "sunset_note")?
+    let replaced_by = field_optional_string(fields, "sunset_replaced_by")?
+    match (at, note) {
+        (.None, .None) if replaced_by.is_none() => .None,
+        (.Some(at_val), .Some(note_val)) => {
+            if at_val.len() != 10u64 || !valid_date(at_val) {
+                fail terminal_jarvis.contracts.err("sunset_at must be a YYYY-MM-DD date, got ${at_val}")
+            }
+            if note_val.trim().is_empty() {
+                fail terminal_jarvis.contracts.err("sunset_note must say what happened")
+            }
+            .Some(terminal_jarvis.contracts.Sunset { at: at_val, note: note_val, replaced_by })
+        }
+        _ => fail terminal_jarvis.contracts.err("sunset_at and sunset_note must appear together"),
+    }
+}

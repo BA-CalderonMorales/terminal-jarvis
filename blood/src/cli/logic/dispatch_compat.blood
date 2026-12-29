@@ -1,0 +1,240 @@
+namespace terminal_jarvis.cli
+
+pub fn dispatch_auth(words: Vec<str>, harnesses: Vec<terminal_jarvis.contracts.Harness>, style: Style, term_w: u64) -> (i32, str) needs { std.sys.Env } fails { Failure } {
+    if !words.is_empty() && words[0u64] == "set" {
+        fail fail_unavailable("guidance_only", "auth set does not persist credentials", "export the harness credential variables in your shell")
+    }
+    if words.is_empty() || (words.len() == 1u64 && words[0u64] == "manage") {
+        let rows: Vec<Vec<str>> = Vec.new()
+        for h in harnesses {
+            let env_s = if h.env.is_empty() { "none" } else { std.text.join(h.env, ", ") }
+            rows.push([h.name.clone(), env_s, h.setup_hint()])
+        }
+        let body = if style.plain {
+            let out = ""
+            for r in rows { out.push("${r[0u64]} env=${r[1u64]} hint=${r[2u64]}\n") }
+            out
+        } else {
+            table_render(style, "Credential Guidance", ["HARNESS", "ENV", "SETUP"], rows, term_w)
+        }
+        return (0i32, body)
+    }
+    let name = if words.len() == 2u64 { words[1u64] } else { words[0u64] }
+    let h = find_harness(harnesses, name)?
+    let env_s = if h.env.is_empty() { "none" } else { std.text.join(h.env, ", ") }
+    (0i32, table_fields(style, "Auth Help: ${h.name}", [("HARNESS", h.name.clone()), ("ENV", env_s), ("SETUP", h.setup_hint())], term_w))
+}
+
+pub fn dispatch_config(words: Vec<str>, catalog_root: str, home: str, style: Style, term_w: u64) -> (i32, str) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Failure } {
+    if !words.is_empty() && words[0u64] == "reset" {
+        fail fail_unavailable("guidance_only", "config reset is guidance-only; no configuration was changed", "review and remove TERMINAL_JARVIS_HOME manually")
+    }
+    if !words.is_empty() && words[0u64] == "path" {
+        return (0i32, table_fields(style, "Configuration Path", [("HOME", terminal_jarvis.diagnostics.redact_process_path(home))], term_w))
+    }
+    let active = dispatch_session(home)? ?? "none"
+    let rows: Vec<(str, str)> = [
+        ("HOME", terminal_jarvis.diagnostics.redact_process_path(home)),
+        ("CATALOG", terminal_jarvis.diagnostics.redact_process_path(catalog_root)),
+        ("ACTIVE HARNESS", active),
+    ]
+    (0i32, table_fields(style, "Configuration", rows, term_w))
+}
+
+pub fn dispatch_cache(words: Vec<str>, style: Style, term_w: u64) -> (i32, str) needs { std.sys.Env, std.sys.Fs } fails { Failure } {
+    if !words.is_empty() && (words[0u64] == "clear" || words[0u64] == "refresh") {
+        fail fail_unavailable("guidance_only", "cache maintenance is guidance-only; no cache was changed", "review `terminal-jarvis cache status` and remove the cache manually")
+    }
+    let cache = std.sys.Env.var("TERMINAL_JARVIS_CACHE") ?? "not set"
+    let exists = if cache != "not set" {
+        let e = try { std.sys.Fs.exists(cache)? } catch { std.sys.IoError { .. } => false }
+        if e { "present" } else { "missing" }
+    } else {
+        "not-applicable"
+    }
+    (0i32, table_fields(style, "Wrapper Cache", [("CACHE", cache), ("STATUS", exists)], term_w))
+}
+
+pub fn dispatch_security(words: Vec<str>, harnesses: Vec<terminal_jarvis.contracts.Harness>, style: Style, term_w: u64) -> (i32, str) needs { std.sys.Env, std.sys.Fs, std.sys.Clock } fails { Failure } {
+    if words.is_empty() || words[0u64] == "status" {
+        return (0i32, output_security_summary(style, "status", harnesses, term_w))
+    }
+    if words[0u64] == "audit" {
+        return (0i32, output_security_summary(style, "audit", harnesses, term_w))
+    }
+    let h = find_harness(harnesses, words[0u64])?
+    (0i32, output_plan(style, h, .Security, terminal_jarvis.catalog.today_utc(), term_w))
+}
+
+pub fn dispatch_gate(words: Vec<str>, options: Options, home: str, style: Style, term_w: u64) -> (i32, str) needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Process, std.sys.Stdio } fails { Failure } {
+    let sub = if words.is_empty() { "status" } else { words[0u64] }
+    let memo = terminal_jarvis.gates.GateMemo.new()
+    if sub == "--help" || sub == "-h" || sub == "help" {
+        return (0i32, gate_help_text())
+    }
+    let available = try {
+        terminal_jarvis.gates.load(terminal_jarvis.context.gates_root())?
+    } catch {
+        terminal_jarvis.contracts.Error { message } => fail fail_safety("gate_blocked", message, "run `terminal-jarvis gate status`"),
+    }
+    if sub == "list" {
+        return (0i32, gate_out_list(style, available, term_w))
+    }
+    if sub == "enable" {
+        let name = if words.len() > 1u64 { words[1u64] } else { "trivy" }
+        let g = find_gate(available, name)?
+        try {
+            terminal_jarvis.gates.enable(home, g.name, mut memo)?
+        } catch {
+            terminal_jarvis.contracts.Error { message } => fail fail_safety("gate_blocked", message, "run `terminal-jarvis gate status`"),
+        }
+        return (0i32, gate_out_enabled(style, g.name, term_w))
+    }
+    if sub == "disable" {
+        try {
+            terminal_jarvis.gates.disable(home, mut memo)?
+        } catch {
+            terminal_jarvis.contracts.Error { message } => fail fail_safety("gate_blocked", message, "run `terminal-jarvis gate status`"),
+        }
+        return (0i32, gate_out_disabled(style, term_w))
+    }
+    if sub == "run" {
+        let name = if words.len() > 1u64 { words[1u64] } else { "trivy" }
+        let g = find_gate(available, name)?
+        let scan = try {
+            terminal_jarvis.gates.run_gate(g, true, false)?
+        } catch {
+            terminal_jarvis.contracts.Error { message } => fail fail_safety("gate_blocked", message, "run `terminal-jarvis gate status`"),
+        }
+        return (scan.code, gate_out_run_result(style, g.name, scan.code, scan.output))
+    }
+    let sel = try {
+        terminal_jarvis.gates.selected(home)?
+    } catch {
+        terminal_jarvis.contracts.Error { message } => fail fail_safety("gate_blocked", message, "run `terminal-jarvis gate status`"),
+    }
+    match sel {
+        .None => {
+            let names: Vec<str> = Vec.new()
+            for g in available { names.push(g.name.clone()) }
+            (0i32, gate_out_disabled_status(style, std.text.join(names, ", "), term_w))
+        }
+        .Some(s) => {
+            let g = find_gate(available, s.name)?
+            let bin = if terminal_jarvis.security.command_on_path(g.binary) { "found" } else { "missing" }
+            (0i32, gate_out_configured(style, g, s.source, bin, term_w))
+        }
+    }
+}
+
+priv fn find_gate(available: Vec<terminal_jarvis.gates.Gate>, name: str) -> terminal_jarvis.gates.Gate needs { std.sys.Env } fails { Failure } {
+    for g in available {
+        if g.name == name {
+            return g.clone()
+        }
+    }
+    fail fail_safety("gate_blocked", "unknown gate '${name}'", "run `terminal-jarvis gate status`")
+}
+
+priv fn gate_help_text() -> str {
+    "gate -- the optional Trivy security gate\n\n  gate status         is a gate enabled, and is its binary runnable?\n  gate list           the gates this catalog ships\n  gate enable [name]  scan installs and runs from here on\n  gate disable        stop scanning (interrupted scans still ask)\n  gate run [name]     run a scan right now\n\nPiping input: headless runs pass --no-input --confirm=<token>; the\ntoken is printed with every prompt (e.g. download:copilot)."
+}
+
+pub fn dispatch_settings(words: Vec<str>, options: Options, home: str, style: Style) -> (i32, str) needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Stdio } fails { Failure } {
+    let all = try {
+        terminal_jarvis.flags.resolve_all(home)?
+    } catch {
+        terminal_jarvis.contracts.Error { message } => fail fail_state("flags_invalid", message, "fix TERMINAL_JARVIS_FLAGS or unset it"),
+    }
+    if words.is_empty() || words[0u64] == "list" {
+        return (0i32, format_settings_list(all, style))
+    }
+    let name = words[1u64]
+    let found = false
+    for row in all {
+        if row.flag.name == name { found = true; break }
+    }
+    if !found {
+        let names: Vec<str> = Vec.new()
+        for row in all { names.push(row.flag.name.clone()) }
+        let valid = if names.is_empty() { "none declared yet" } else { std.text.join(names, ", ") }
+        fail fail_usage("unknown_flag", "unknown flag '${name}'; valid flags: ${valid}", "run `terminal-jarvis settings` to list them")
+    }
+    let value: Option<bool> = if words[0u64] == "set" {
+        .Some(words[2u64] == "on")
+    } else {
+        .None
+    }
+    let path = terminal_jarvis.flags.settings_path(home)
+    if !options.dry_run {
+        try {
+            terminal_jarvis.flags.save_choice(home, name, value)?
+        } catch {
+            terminal_jarvis.contracts.Error { message } => fail fail_state("settings_unwritable", message, "check your Terminal Jarvis home directory permissions and retry"),
+        }
+    }
+    let change = match value {
+        .Some(on) => "set ${name} ${if on { "on" } else { "off" }}",
+        .None => "reset ${name} by removing its saved choice",
+    }
+    if options.dry_run {
+        return (0i32, "dry run: would ${change} in ${path}; nothing was written\n")
+    }
+    if style.plain {
+        let slug = change.replace(" ", "_")
+        return (0i32, "flag=${name} change=${slug} path=${path}\n")
+    }
+    (0i32, "${style.success(change)} (${path})\n")
+}
+
+priv fn format_settings_list(all: Vec<terminal_jarvis.flags.Resolved>, style: Style) -> str {
+    if all.is_empty() {
+        return "No optional features yet.\n"
+    }
+    let ordered = all.clone()
+    ordered.sort_by { (a: terminal_jarvis.flags.Resolved, b: terminal_jarvis.flags.Resolved) -> std.Ordering => {
+        let ra = stage_rank(a.flag.stage)
+        let rb = stage_rank(b.flag.stage)
+        if ra != rb { ra.cmp(rb) } else { a.flag.name.cmp(b.flag.name) }
+    } }
+    if style.plain {
+        let out = ""
+        for row in ordered {
+            let st = if row.enabled { "on" } else { "off" }
+            out.push("flag=${row.flag.name} state=${st} stage=${row.flag.stage.as_str()} source=${row.source.as_str()} description=${row.flag.description}\n")
+        }
+        return out
+    }
+    let width: u64 = 0u64
+    for row in ordered {
+        if row.flag.name.len() > width { width = row.flag.name.len() }
+    }
+    let features: Vec<str> = Vec.new()
+    let labs: Vec<str> = Vec.new()
+    for row in ordered {
+        let st = if row.enabled { "on " } else { "off" }
+        let chip = if row.enabled { style.success("[${st}]") } else { style.dim("[${st}]") }
+        let line = "  ${chip}  ${pad_right(row.flag.name, width)}  ${row.flag.description}  (${row.source.as_str()})"
+        if row.flag.stage == .Labs { labs.push(line) } else { features.push(line) }
+    }
+    let lines: Vec<str> = Vec.new()
+    if !features.is_empty() {
+        lines.push(style.heading("Features"))
+        for l in features { lines.push(l.clone()) }
+    }
+    if !labs.is_empty() {
+        if !lines.is_empty() { lines.push("") }
+        lines.push(style.heading("Labs"))
+        lines.push(style.dim("  experimental, off by default"))
+        for l in labs { lines.push(l.clone()) }
+    }
+    "${std.text.join(lines, "\n")}\n"
+}
+
+priv fn stage_rank(s: terminal_jarvis.flags.Stage) -> u8 {
+    match s {
+        .Stable => 0u8,
+        .Preview => 1u8,
+        .Labs => 2u8,
+    }
+}

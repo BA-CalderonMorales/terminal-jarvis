@@ -1,0 +1,6 @@
+namespace terminal_jarvis.context
+
+@derive(Eq, Show)
+pub struct Session {
+    pub active_harness: str
+}

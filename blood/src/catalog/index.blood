@@ -1,0 +1,6 @@
+// Public face of the catalog domain.
+namespace terminal_jarvis.catalog
+
+pub fn freshness_required(support: terminal_jarvis.contracts.SupportState) -> bool {
+    support is .Verified | .Expected
+}

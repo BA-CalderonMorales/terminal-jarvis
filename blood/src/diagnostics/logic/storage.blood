@@ -1,0 +1,30 @@
+namespace terminal_jarvis.diagnostics
+
+pub fn collect_storage(input: DiagnosticInput, redact: Redactor) -> (Vec<Record>, ConfigResult, bool) needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    let catalog_rec = if input.catalog == terminal_jarvis.context.EMBEDDED_CATALOG {
+        Record.new("state.catalog", .Ready, .Info, "embedded")
+    } else {
+        storage_path_record("state.catalog", input.catalog, .Directory, input, redact, false)
+    }
+    if catalog_rec.code == .Ready && input.harnesses.is_empty() {
+        catalog_rec = Record { code: .Empty, severity: .Error, ..catalog_rec }
+    }
+    if catalog_rec.code != .Ready {
+        catalog_rec = catalog_rec.with_action("restore a valid harness catalog")
+    }
+    let home_code = inspect_writable(input.home, .Directory, input.now_ns, .None)
+    let home_sev: Severity = match home_code {
+        .Missing | .Ready | .Empty => .Info,
+        _ => storage_severity(home_code),
+    }
+    let home_rec = Record.new("state.home", home_code, home_sev, redact.full(input.home))
+    if home_code == .PermissionDenied {
+        home_rec = home_rec.with_action("make the Terminal Jarvis home writable")
+    }
+    let cache_rec = storage_cache_record(input, redact)
+    let config = inspect_config(input, redact)
+    let home_valid = !(home_rec.code is .Malformed | .PermissionDenied)
+    let valid = catalog_rec.code == .Ready && config.valid && home_valid
+    let cfg_copy = config.record.clone()
+    ([move catalog_rec, move home_rec, move cache_rec, move cfg_copy], move config, valid)
+}

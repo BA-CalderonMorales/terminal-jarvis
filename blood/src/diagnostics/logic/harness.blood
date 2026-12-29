@@ -1,0 +1,50 @@
+namespace terminal_jarvis.diagnostics
+
+pub struct HarnessResult {
+    pub records: Vec<Record>
+    pub ready: Set<str>
+    pub executables: Map<str, Code>
+}
+
+pub fn collect_harnesses(input: DiagnosticInput, redact: Redactor) -> HarnessResult needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } {
+    let list = input.harnesses.clone()
+    list.sort_by { (a: HarnessInput, b: HarnessInput) -> std.Ordering => a.name.cmp(b.name) }
+    let index = DirIndex.from_paths(input.environment.paths())
+    let records: Vec<Record> = Vec.new()
+    let ready: Set<str> = Set.new()
+    let executables: Map<str, Code> = Map.new()
+    for h in list {
+        let base = "harness.${segment(h.name)}"
+        let (support_rec, support_ready) = collect_harness_support(h, base)
+        records.push(move support_rec)
+        let res = resolve_binary_with(h.binary, input, index)
+        records.push(harness_version_record(base, h, res, input.runtime.probes))
+        let val = if res.code is .Ready | .Conflicting {
+            match res.path {
+                .Some(p) => redact.full(p),
+                .None => redact.minimal(h.binary),
+            }
+        } else {
+            redact.minimal(h.binary)
+        }
+        let exe_sev: Severity = if res.code is .Ready | .Missing { .Info } else { .Warning }
+        let exe_rec = Record.new("${base}.executable", res.code, exe_sev, val)
+        if res.code == .Missing {
+            exe_rec = exe_rec.with_action("terminal-jarvis install ${h.name}")
+        } else if res.code != .Ready {
+            exe_rec = exe_rec.with_action("repair the harness executable")
+        }
+        records.push(move exe_rec)
+        let (env_recs, _env_ok) = collect_harness_env(h, input, base)
+        for er in move env_recs {
+            records.push(move er)
+        }
+        let h_ready = h.retirement.is_none() && (res.code is .Ready | .Conflicting) && support_ready
+        executables.insert(h.name.clone(), res.code)
+        records.push(harness_readiness_record(base, h, h_ready, support_ready, res.code == .Missing))
+        if h_ready {
+            let _ = ready.insert(h.name.clone())
+        }
+    }
+    HarnessResult { records, ready, executables }
+}

@@ -1,0 +1,48 @@
+namespace terminal_jarvis.cli
+
+priv const VERSION_REPO: str = "https://github.com/BA-CalderonMorales/terminal-jarvis"
+
+pub fn version_text(style: Style, verbose: bool, catalog_root: str, home: str, term_w: u64) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let ver = terminal_jarvis.context.VERSION
+    let channel = terminal_jarvis.context.distribution_channel()
+    if !verbose {
+        let suffix = match channel {
+            .Some(ch) => " (${ch})",
+            .None => "",
+        }
+        return "terminal-jarvis ${ver}${suffix}\n"
+    }
+    let exe = match terminal_jarvis.context.current_exe_path() {
+        .Some(p) => p,
+        .None => "unknown",
+    }
+    let distribution = channel ?? "unknown"
+    let wrapper = std.sys.Env.var("TERMINAL_JARVIS_WRAPPER") ?? ""
+    let release = nonempty_env("TERMINAL_JARVIS_RELEASE_URL", "${VERSION_REPO}/releases/tag/v${ver}")
+    let cache = nonempty_env("TERMINAL_JARVIS_CACHE", "unavailable")
+    let catalog_s = if catalog_root.is_empty() { "embedded:terminal-jarvis" } else { catalog_root.clone() }
+    let rows: Vec<(str, str)> = [
+        ("BINARY", exe),
+        ("DISTRIBUTION", distribution),
+        ("GIT COMMIT", "unknown"),
+        ("RELEASE", release),
+        ("CACHE", cache),
+        ("CATALOG", catalog_s),
+        ("HOME", home.clone()),
+    ]
+    if !wrapper.is_empty() {
+        rows.push(("WRAPPER", wrapper))
+    }
+    if style.plain {
+        "terminal-jarvis ${ver}\n${table_fields(style, "", rows, term_w)}"
+    } else {
+        table_fields(style, "Terminal Jarvis ${ver}", rows, term_w)
+    }
+}
+
+priv fn nonempty_env(key: str, fallback: str) -> str needs { std.sys.Env } {
+    match std.sys.Env.var(key) {
+        .Some(v) if !v.is_empty() => v,
+        _ => fallback.clone(),
+    }
+}

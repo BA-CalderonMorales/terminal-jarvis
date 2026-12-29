@@ -1,0 +1,48 @@
+namespace terminal_jarvis.converse
+
+pub struct Seed {
+    pub turns: u64
+    pub a: str
+    pub b: str
+    pub topic: str
+    pub allow_dangerous: bool
+}
+
+pub fn open_converse(seed: Option<Seed>, state_home: str, width: u64) -> Result<(Live, Vec<str>), Vec<str>> needs { std.sys.Fs } {
+    let s = match seed {
+        .Some(v) => v,
+        .None => return .Err(["no conversation is running"]),
+    }
+    if consent_seen(state_home) {
+        let live = Live.new(s.a, s.b, s.topic, s.turns)
+        live.allow_dangerous = s.allow_dangerous
+        let lines = render_header(live.transcript)
+        for row in render_turns(live.transcript, 0u64, width) {
+            lines.push(row.clone())
+        }
+        .Ok((live, lines))
+    } else {
+        consent_mark(state_home)
+        let lines: Vec<str> = [
+            "── converse: ${s.a} ⇄ ${s.b} ──",
+            "topic: ${s.topic}",
+            "",
+        ]
+        for row in opening_lines(false) {
+            lines.push(row.clone())
+        }
+        .Err(lines)
+    }
+}
+
+pub fn thinking_line(live: Live) -> str {
+    let turn_num = live.transcript.turns.len() + 1u64
+    "⏳ ${live.speaker()} is responding… (turn ${turn_num})"
+}
+
+pub fn hint(live: Option<Live>) -> Option<str> {
+    match live {
+        .Some(l) => .Some("converse ${l.transcript.a}⇄${l.transcript.b} · ${l.turns_left} turns left · experimental"),
+        .None => .None,
+    }
+}

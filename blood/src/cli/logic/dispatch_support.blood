@@ -1,0 +1,112 @@
+namespace terminal_jarvis.cli
+
+pub fn dispatch_session(home: str) -> Option<str> needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { Failure } {
+    let sess = try {
+        terminal_jarvis.context.load_session(home)?
+    } catch {
+        terminal_jarvis.contracts.Error { message } => fail fail_state("state_invalid", message, "run `terminal-jarvis check --verbose`"),
+    }
+    match sess {
+        .Some(s) => .Some(s.active_harness),
+        .None => .None,
+    }
+}
+
+pub fn active_or_arg(harness: Option<str>, home: str) -> str needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { Failure } {
+    match harness {
+        .Some(name) => name.clone(),
+        .None => match dispatch_session(home)? {
+            .Some(name) => name,
+            .None => fail fail_state("active_harness_missing", "no active harness is selected", "run `terminal-jarvis use <harness>` or pass a harness"),
+        },
+    }
+}
+
+pub fn find_harness(harnesses: Vec<terminal_jarvis.contracts.Harness>, name: str) -> terminal_jarvis.contracts.Harness needs { std.sys.Env } fails { Failure } {
+    for h in harnesses {
+        if h.name == name {
+            return h.clone()
+        }
+    }
+    let hint = match suggest_harness(harnesses, name) {
+        .Some(g) => "did you mean `${g}`? run `terminal-jarvis list`",
+        .None => "run `terminal-jarvis list`",
+    }
+    fail fail_unavailable("harness_unknown", "unknown harness '${name}'", hint)
+}
+
+pub fn suggest_harness(harnesses: Vec<terminal_jarvis.contracts.Harness>, input: str) -> Option<str> {
+    let needle = terminal_jarvis.context.ascii_lower(input)
+    if needle.is_empty() {
+        return .None
+    }
+    let best_score: u64 = 999u64
+    let best_name = ""
+    let found = false
+    for h in harnesses {
+        let c = terminal_jarvis.context.ascii_lower(h.name)
+        let d = edit_distance(needle, c)
+        let s = if c.starts_with(needle) || needle.starts_with(c) { std.num.min(d, 1u64) } else { d }
+        if s <= 2u64 && (!found || s < best_score || (s == best_score && h.name < best_name)) {
+            found = true
+            best_score = s
+            best_name = h.name.clone()
+        }
+    }
+    if found { .Some(best_name) } else { .None }
+}
+
+priv fn edit_distance(a: str, b: str) -> u64 {
+    let ac = Vec.new()
+    let ai: u64 = 0u64
+    loop {
+        if ai >= a.len() { break }
+        let d = std.text.decode_char(a, ai)
+        ac.push(d.c)
+        if d.len == 0u64 { break }
+        ai = ai + d.len
+    }
+    let bc = Vec.new()
+    let bi: u64 = 0u64
+    loop {
+        if bi >= b.len() { break }
+        let d = std.text.decode_char(b, bi)
+        bc.push(d.c)
+        if d.len == 0u64 { break }
+        bi = bi + d.len
+    }
+    let prev: Vec<u64> = Vec.new()
+    let j: u64 = 0u64
+    loop {
+        if j > bc.len() { break }
+        prev.push(j)
+        j = j + 1u64
+    }
+    let i: u64 = 0u64
+    loop {
+        if i >= ac.len() { break }
+        let curr: Vec<u64> = [i + 1u64]
+        let k: u64 = 0u64
+        loop {
+            if k >= bc.len() { break }
+            let del = prev[k + 1u64] + 1u64
+            let ins = curr[k] + 1u64
+            let sub_cost: u64 = if ac[i] == bc[k] { 0u64 } else { 1u64 }
+            let sub = prev[k] + sub_cost
+            curr.push(std.num.min(std.num.min(del, ins), sub))
+            k = k + 1u64
+        }
+        prev = move curr
+        i = i + 1u64
+    }
+    prev[bc.len()]
+}
+
+pub fn session_write_error(home: str, message: str) -> Failure needs { std.sys.Env } {
+    fail_state("session_unwritable", "could not save session in ${home}: ${message}", "check permissions and retry")
+}
+
+pub fn catalog_load_error(path: str, message: str) -> Failure needs { std.sys.Env } {
+    let safe = terminal_jarvis.diagnostics.redact_process_path(path)
+    fail_state("catalog_unreadable", "failed to load harness catalog at ${safe}: ${message}", "reinstall terminal-jarvis or set TERMINAL_JARVIS_CATALOG to a valid catalog")
+}

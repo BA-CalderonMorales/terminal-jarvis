@@ -1,0 +1,52 @@
+namespace terminal_jarvis.cli
+
+pub fn truth_status(h: terminal_jarvis.contracts.Harness, today: str) -> str {
+    h.retirement_adjective(today) ?? "maintained"
+}
+
+pub fn truth_support_summary(h: terminal_jarvis.contracts.Harness) -> str {
+    let states: Vec<terminal_jarvis.contracts.SupportState> = [
+        .Verified, .Expected, .Manual, .Stub, .Unsupported, .Disabled, .Unknown,
+    ]
+    let parts: Vec<str> = Vec.new()
+    for state in states {
+        let count: u64 = 0u64
+        for p in h.capabilities {
+            if p.support == state {
+                count = count + 1u64
+            }
+        }
+        if count > 0u64 {
+            parts.push("${state.as_str()}=${count}")
+        }
+    }
+    if parts.is_empty() { "unclaimed" } else { std.text.join(parts, ",") }
+}
+
+pub fn truth_effect(p: terminal_jarvis.contracts.CapabilityPlan) -> str {
+    let net_s = if p.network { "true" } else { "false" }
+    "${p.effect.as_str()} network=${net_s} interaction=${p.interaction.as_str()}"
+}
+
+pub fn truth_platforms(p: terminal_jarvis.contracts.CapabilityPlan) -> str {
+    if p.platforms.is_empty() { "none" } else { std.text.join(p.platforms, ",") }
+}
+
+pub fn truth_freshness(p: terminal_jarvis.contracts.CapabilityPlan) -> str needs { std.sys.Clock } {
+    "${p.verified_at} (${terminal_jarvis.catalog.freshness_status(p)})"
+}
+
+pub fn truth_plain_capability(p: terminal_jarvis.contracts.CapabilityPlan) -> str {
+    "capability=${p.capability.as_str()} support=${p.support.as_str()} evidence=${p.evidence.as_str()} effect=${truth_effect(p)} platforms=${truth_platforms(p)} executable=${p.executable} source=${p.source} verified_at=${p.verified_at} summary=${p.summary}\n"
+}
+
+pub fn truth_capability_row(p: terminal_jarvis.contracts.CapabilityPlan) -> Vec<str> needs { std.sys.Clock } {
+    [
+        p.capability.as_str(),
+        p.support.as_str(),
+        p.evidence.as_str(),
+        truth_effect(p),
+        truth_platforms(p),
+        truth_freshness(p),
+    ]
+}

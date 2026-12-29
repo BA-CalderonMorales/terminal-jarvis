@@ -1,0 +1,68 @@
+namespace terminal_jarvis.runtime
+
+pub fn classify(line: str) -> str {
+    if line.trim().is_empty() {
+        return ""
+    }
+    match declared_level(line) {
+        .Some((level, message)) => "${level} ${message}",
+        .None => "${inferred_level(line)} ${line}",
+    }
+}
+
+priv fn declared_level(line: str) -> Option<(str, str)> {
+    let levels = ["ERROR", "WARN ", "INFO "]
+    for level in levels {
+        let token = level.trim()
+        let lower = terminal_jarvis.context.ascii_lower(token)
+        for cand in [token, lower] {
+            if line.starts_with(cand) {
+                let rest: view str = line[cand.len()..line.len()]
+                if rest.is_empty() || is_level_sep(rest.byte(0u64)) {
+                    return .Some((level.clone(), trim_level_seps(rest)))
+                }
+            }
+        }
+    }
+    .None
+}
+
+priv fn is_level_sep(b: u8) -> bool {
+    // ' ', '\t', ':', '|'
+    b == 32u8 || b == 9u8 || b == 58u8 || b == 124u8
+}
+
+priv fn trim_level_seps(s: str) -> str {
+    let i: u64 = 0u64
+    let n = s.len()
+    loop {
+        if i >= n || !is_level_sep(s.byte(i)) {
+            break
+        }
+        i = i + 1u64
+    }
+    s[i..n].clone()
+}
+
+priv fn inferred_level(line: str) -> str {
+    let lower = terminal_jarvis.context.ascii_lower(line)
+    if lower.contains("error") || lower.contains("failed") || lower.contains("err!") {
+        "ERROR"
+    } else if lower.contains("warn") || lower.contains("deprecated") {
+        "WARN "
+    } else {
+        "INFO "
+    }
+}
+
+pub fn run_streaming_collect(plan: terminal_jarvis.contracts.CapabilityPlan, extra: Vec<str>, mut lines: Vec<str>) -> i32 needs { std.sys.Process, std.sys.Env, std.sys.Fs } fails { terminal_jarvis.contracts.Error } {
+    let running = spawn(plan, extra)?
+    loop {
+        match running.next(150u64) {
+            .Line { line: .Out { text } } => lines.push(text),
+            .Line { line: .Err { text } } => lines.push(text),
+            .Idle => continue,
+            .Done => return running.finish(),
+        }
+    }
+}

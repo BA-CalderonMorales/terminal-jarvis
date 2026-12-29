@@ -1,0 +1,80 @@
+namespace terminal_jarvis.diagnostics
+
+@derive(Copy, Eq, Show)
+pub enum ValueState {
+    Missing,
+    Empty,
+    Malformed,
+    Present,
+}
+
+pub fn ValueState.as_str(s: ValueState) -> str {
+    match s {
+        .Missing => "missing",
+        .Empty => "empty",
+        .Malformed => "malformed",
+        .Present => "present",
+    }
+}
+
+pub fn ValueState.to_code(s: ValueState) -> Code {
+    match s {
+        .Missing => .Missing,
+        .Empty => .Empty,
+        .Malformed => .Malformed,
+        .Present => .Ready,
+    }
+}
+
+pub struct Environment {
+    priv values: Map<str, str>
+}
+
+pub fn Environment.new() -> Environment {
+    Environment { values: Map.new() }
+}
+
+pub fn Environment.process() -> Environment needs { std.sys.Env } {
+    let values: Map<str, str> = Map.new()
+    for pair in std.sys.Env.vars() {
+        values.insert(pair.0.clone(), pair.1.clone())
+    }
+    Environment { values }
+}
+
+pub fn Environment.insert(mut e: Environment, name: str, value: str) {
+    e.values.insert(name.clone(), value.clone())
+}
+
+pub fn Environment.remove(mut e: Environment, name: str) {
+    let _ = e.values.remove(name)
+}
+
+pub fn Environment.state(e: Environment, name: str) -> ValueState {
+    match e.values.get_view(name) {
+        .None => .Missing,
+        .Some(v) => if v.trim().is_empty() { .Empty } else { .Present },
+    }
+}
+
+pub fn Environment.text(e: Environment, name: str) -> Option<str> {
+    match e.values.get_view(name) {
+        .Some(v) => .Some(v.to_owned()),
+        .None => .None,
+    }
+}
+
+pub fn Environment.paths(e: Environment) -> Vec<str> {
+    let raw = match e.text("PATH") {
+        .Some(v) => v,
+        .None => return Vec.new(),
+    }
+    let sep = if std.os.windows() { ";" } else { ":" }
+    let out: Vec<str> = Vec.new()
+    for part in raw.split(sep) {
+        if !part.is_empty() {
+            out.push(part.clone())
+        }
+    }
+    out
+}

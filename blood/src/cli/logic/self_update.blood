@@ -1,0 +1,135 @@
+namespace terminal_jarvis.cli
+
+priv const SELF_UPDATE_TOKEN: str = "self-update:terminal-jarvis"
+
+@derive(Eq, Show)
+pub enum UpdateRoute {
+    Command { name: str, command: str, args: Vec<str> },
+    Manual { name: str, guidance: str },
+}
+
+pub fn self_update_route() -> UpdateRoute needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    if wrapper_package_exists() {
+        return .Command { name: "npm", command: "npm", args: ["install", "-g", "terminal-jarvis@latest"] }
+    }
+    match terminal_jarvis.context.distribution_channel() {
+        .Some("npm") => .Command { name: "npm", command: "npm", args: ["install", "-g", "terminal-jarvis@latest"] },
+        .Some("homebrew") => .Command { name: "homebrew", command: "brew", args: ["upgrade", "terminal-jarvis"] },
+        .Some("cargo") | .Some("source") => .Command { name: "cargo", command: "cargo", args: ["install", "terminal-jarvis"] },
+        .Some("direct") => .Manual { name: "direct", guidance: "download and checksum-verify the matching direct release asset" },
+        _ => .Manual { name: "unknown", guidance: "identify the install channel before updating" },
+    }
+}
+
+pub fn self_update_route_name() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    match self_update_route() {
+        .Command { name, .. } => name,
+        .Manual { name, .. } => name,
+    }
+}
+
+priv fn wrapper_package_exists() -> bool needs { std.sys.Env, std.sys.Fs } {
+    let wrapper = match std.sys.Env.var("TERMINAL_JARVIS_WRAPPER") {
+        .Some(w) => w,
+        .None => return false,
+    }
+    let parent1 = try { std.path.parent(wrapper)? } catch { std.NotFound { .. } => return false }
+    let parent2 = try { std.path.parent(parent1)? } catch { std.NotFound { .. } => return false }
+    let pkg = std.path.join(parent2, "package.json")
+    try { std.sys.Fs.exists(pkg)? } catch { std.sys.IoError { .. } => false }
+}
+
+pub fn self_update_preview(style: Style, term_w: u64) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    match self_update_route() {
+        .Command { command, args, .. } => {
+            let val = "${command} ${std.text.join(args, " ")}"
+            if style.plain {
+                "terminal-jarvis update plan: ${val}\n"
+            } else {
+                table_fields(style, "Self-Update Plan", [("COMMAND", val)], term_w)
+            }
+        }
+        .Manual { guidance, .. } => {
+            if style.plain {
+                "terminal-jarvis update plan: ${guidance}\n"
+            } else {
+                table_fields(style, "Self-Update Plan", [("NEXT ACTION", guidance.clone())], term_w)
+            }
+        }
+    }
+}
+
+pub fn self_update_intent_check(options: Options, preview: str, terminal: bool) needs { std.sys.Env, std.sys.Stdio } fails { Failure } {
+    if options.allow_dangerous {
+        fail fail_usage("option_not_applicable", "--allow-dangerous is not valid for self-update", "remove --allow-dangerous")
+    }
+    if options.dry_run {
+        return ()
+    }
+    if options.confirm is .Some(actual) {
+        if actual == SELF_UPDATE_TOKEN && (terminal || options.no_input) {
+            return ()
+        }
+        fail self_update_required()
+    }
+    if options.no_input || !terminal {
+        fail self_update_required()
+    }
+    let _ = try { std.sys.Stdio.write_err_bytes("${preview}Continue with ${SELF_UPDATE_TOKEN}? [y/N] ")? } catch { std.sys.IoError { .. } => () }
+    let answer = read_stdin_line()?
+    let norm = terminal_jarvis.context.ascii_lower(answer.trim())
+    if norm != "y" && norm != "yes" {
+        fail fail_safety("confirmation_declined", "self-update was not confirmed", "review the update plan and retry when ready")
+    }
+}
+
+priv fn self_update_required() -> Failure needs { std.sys.Env } {
+    fail_safety(
+        "explicit_intent_required",
+        "noninteractive self-update requires --no-input --confirm=${SELF_UPDATE_TOKEN}",
+        "review --update --dry-run, then pass --no-input --confirm=${SELF_UPDATE_TOKEN}",
+    )
+}
+
+pub fn self_update_run(style: Style, dry_run: bool, term_w: u64) -> (i32, str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failure } {
+    if dry_run {
+        return (0i32, self_update_preview(style, term_w))
+    }
+    match self_update_route() {
+        .Manual { guidance, .. } => fail fail_unavailable(
+            "update_route_unavailable",
+            guidance,
+            "run `terminal-jarvis --update --dry-run` and update manually",
+        ),
+        .Command { command, args, .. } => {
+            let cmd = std.sys.command(command)
+            for a in args { std.sys.arg(mut cmd, a) }
+            let out = try {
+                std.sys.Process.run(cmd)?
+            } catch {
+                std.sys.IoError { .. } => fail fail_unavailable(
+                    "update_route_unavailable",
+                    "failed to run '${command}'; install ${command} or update manually",
+                    "run `terminal-jarvis --update --dry-run` and update manually",
+                ),
+                std.sys.Nonzero { output } => {
+                    let code = terminal_jarvis.runtime.exit_code(output.status)
+                    let err_s = output.stderr.trim()
+                    let tail = if err_s.is_empty() { "" } else { ": ${err_s}" }
+                    fail fail_unavailable(
+                        "update_route_unavailable",
+                        "'${command} ${std.text.join(args, " ")}' exited with ${code}${tail}",
+                        "run `terminal-jarvis --update --dry-run` and update manually",
+                    )
+                }
+            }
+            let _ = out
+            let body = if style.plain {
+                "terminal-jarvis updated via ${command}\n"
+            } else {
+                "${style.success("Terminal Jarvis updated")}\n${table_fields(style, "Self-Update", [("METHOD", command.clone())], term_w)}"
+            }
+            (0i32, body)
+        }
+    }
+}

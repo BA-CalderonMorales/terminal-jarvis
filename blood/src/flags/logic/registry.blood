@@ -1,0 +1,54 @@
+namespace terminal_jarvis.flags
+
+pub fn load_registry(root: str) -> Vec<Flag> needs { std.sys.Fs } fails { terminal_jarvis.contracts.Error } {
+    if root == terminal_jarvis.context.EMBEDDED_FLAGS {
+        let pairs: Vec<(str, str)> = Vec.new()
+        for item in embedded_files() {
+            let path = item.0
+            let data = item.1
+            if path.ends_with("/index.toml") {
+                let dir = path[0u64..(path.len() - 11u64)].clone()
+                pairs.push((dir, data.clone()))
+            }
+        }
+        return build_registry(pairs)?
+    }
+    if !terminal_jarvis.context.is_dir(root) {
+        fail terminal_jarvis.contracts.err("flag registry missing at ${root}; fix TERMINAL_JARVIS_FLAGS or unset it")
+    }
+    let entries = try { std.sys.Fs.list(root)? } catch { e => fail terminal_jarvis.contracts.err("$e") }
+    let dirs: Vec<str> = Vec.new()
+    for entry in entries {
+        if entry.kind == .Dir {
+            dirs.push(entry.name.clone())
+        }
+    }
+    dirs.sort()
+    let pairs: Vec<(str, str)> = Vec.new()
+    for dir in dirs {
+        let path = std.path.join(std.path.join(root, dir), "index.toml")
+        let data = try {
+            std.sys.Fs.read_text(path)?
+        } catch {
+            std.sys.IoError { .. } => fail terminal_jarvis.contracts.err("flag '${dir}': cannot read ${path}"),
+            std.Malformed { .. } => fail terminal_jarvis.contracts.err("flag '${dir}': invalid UTF-8 in ${path}"),
+        }
+        pairs.push((dir.clone(), data))
+    }
+    build_registry(pairs)?
+}
+
+pub fn build_registry(files: Vec<(str, str)>) -> Vec<Flag> fails { terminal_jarvis.contracts.Error } {
+    let flags: Vec<Flag> = Vec.new()
+    for pair in files {
+        let flag = parse_flag(pair.0, pair.1)?
+        for known in flags {
+            if known.name == flag.name {
+                fail terminal_jarvis.contracts.err("flag '${flag.name}' is declared twice")
+            }
+        }
+        flags.push(move flag)
+    }
+    flags.sort_by { (a: Flag, b: Flag) -> std.Ordering => a.name.cmp(b.name) }
+    flags
+}

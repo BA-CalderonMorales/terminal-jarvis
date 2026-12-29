@@ -1,0 +1,104 @@
+namespace terminal_jarvis.catalog
+
+pub fn parse_fields(input: str) -> Map<str, str> fails { terminal_jarvis.contracts.Error } {
+    let fields: Map<str, str> = Map.new()
+    let line_no: u64 = 0u64
+    for raw in input.lines() {
+        line_no = line_no + 1u64
+        let line = strip_comment(raw).trim()
+        if line.is_empty() {
+            continue
+        }
+        let eq = try { line.find("=")? } catch { _ => fail terminal_jarvis.contracts.err("line ${line_no} is missing '='") }
+        let key_view: view str = line[0..eq]
+        let val_view: view str = line[(eq + 1u64)..line.len()]
+        let key = key_view.trim()
+        let val = val_view.trim()
+        if fields.contains(key) {
+            fail terminal_jarvis.contracts.err("duplicate key '${key}' on line ${line_no}")
+        }
+        fields.insert(key, val)
+    }
+    fields
+}
+
+pub fn sorted_keys(fields: Map<str, str>) -> Vec<str> {
+    let keys: Vec<str> = Vec.new()
+    for k in fields.keys_view() {
+        keys.push(k.clone())
+    }
+    keys.sort()
+    keys
+}
+
+pub fn field_string(fields: Map<str, str>, key: str) -> str fails { terminal_jarvis.contracts.Error } {
+    let raw = match fields.get_view(key) {
+        .Some(v) => v,
+        .None => fail terminal_jarvis.contracts.err("missing '${key}'"),
+    }
+    strip_quotes(raw.trim())?
+}
+
+pub fn field_optional_string(fields: Map<str, str>, key: str) -> Option<str> fails { terminal_jarvis.contracts.Error } {
+    let raw = match fields.get_view(key) {
+        .Some(v) => v,
+        .None => return .None,
+    }
+    .Some(strip_quotes(raw.trim())?)
+}
+
+pub fn field_list(fields: Map<str, str>, key: str) -> Vec<str> fails { terminal_jarvis.contracts.Error } {
+    let raw = match fields.get_view(key) {
+        .Some(v) => v.trim(),
+        .None => return Vec.new(),
+    }
+    if raw.len() < 2u64 || !raw.starts_with("[") || !raw.ends_with("]") {
+        fail terminal_jarvis.contracts.err("'${key}' must be a string array")
+    }
+    let inner_view: view str = raw[1u64..(raw.len() - 1u64)]
+    if inner_view.trim().is_empty() {
+        return Vec.new()
+    }
+    split_list(inner_view)?
+}
+
+priv fn split_list(input: str) -> Vec<str> fails { terminal_jarvis.contracts.Error } {
+    let values: Vec<str> = Vec.new()
+    let current = std.bytes.Bytes.new()
+    let quoted = false
+    let i: u64 = 0u64
+    let n = input.len()
+    loop {
+        if i >= n {
+            break
+        }
+        let b = input.byte(i)
+        if b == 34u8 {
+            // '"'
+            quoted = !quoted
+            current.push_byte(b)
+        } else if b == 44u8 && !quoted {
+            // ','
+            let item = try { current.to_str()? } catch { _ => fail terminal_jarvis.contracts.err("invalid UTF-8 in string array") }
+            values.push(strip_quotes(item.trim())?)
+            current = std.bytes.Bytes.new()
+        } else {
+            current.push_byte(b)
+        }
+        i = i + 1u64
+    }
+    if quoted {
+        fail terminal_jarvis.contracts.err("unterminated quoted string array value")
+    }
+    let tail = try { current.to_str()? } catch { _ => fail terminal_jarvis.contracts.err("invalid UTF-8 in string array") }
+    values.push(strip_quotes(tail.trim())?)
+    values
+}
+
+pub fn strip_quotes(value: str) -> str fails { terminal_jarvis.contracts.Error } {
+    if value.len() >= 2u64 && value.starts_with("\"") && value.ends_with("\"") {
+        value[1u64..(value.len() - 1u64)].clone()
+    } else {
+        fail terminal_jarvis.contracts.err("expected quoted string, got ${value}")
+    }
+}
