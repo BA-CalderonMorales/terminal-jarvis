@@ -20,9 +20,7 @@ use crate::contracts::EnvMode;
 use crate::contracts::Harness;
 use crate::security;
 
-#[cfg(test)]
-pub use catalog::list_on;
-pub use catalog::{list, plan, plan_with_extra, plan_with_extra_on};
+pub use catalog::{list, list_on, plan, plan_with_extra, plan_with_extra_on};
 pub use detail::show;
 pub use diagnostics::{diagnostics, diagnostics_summary};
 pub use graveyard::graveyard;

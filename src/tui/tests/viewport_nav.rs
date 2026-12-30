@@ -9,6 +9,7 @@ fn blank_state() -> ViewportState {
         cwd: String::new(),
         tagline: String::new(),
         active: "codex".into(),
+        harness_count: 1,
         debug: false,
         prefix: String::new(),
         prefix_cells: 0,

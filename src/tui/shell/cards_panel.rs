@@ -14,6 +14,8 @@ pub fn panel_title(action: &Action) -> &'static str {
         Action::Auth(_) => "Auth",
         Action::Config(_) => "Config",
         Action::Cache(_) => "Cache",
+        Action::Version { .. } => "Version",
+        Action::SelfUpdate { .. } => "Self-Update",
         _ => "Info",
     }
 }

@@ -10,6 +10,7 @@ fn a_resize_continues_without_touching_the_prompt_mode_or_offset() {
         cwd: String::new(),
         tagline: String::new(),
         active: "codex".into(),
+        harness_count: 1,
         debug: false,
         prefix: String::new(),
         prefix_cells: 0,

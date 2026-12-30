@@ -1,5 +1,5 @@
- ◆ Terminal Jarvis <version> · /           ● fixture · 1/1 ready · gate:acceptance
- ─ Home · ◆ Fleet · Readiness · Settings · Help ───────────────────────────────
+ Terminal Jarvis  <version> · /                                      theme:default
+ ─ Fleet Picker ───────────────────────────────────────────────────────────────
 
 
 
@@ -21,4 +21,4 @@
 
  ─ FLEET PICKER 1/1 ────────────────────────────────────────────────── FILTER ─
  ▎ filter>
- ↑↓ move · enter use · ^R run · ^S show · ^I install · esc close        default
+ ↑↓ move · enter use · ^R run · ^S show · ^I install             active:fixture

@@ -39,7 +39,9 @@ pub(super) fn dispatch(
         | Action::Security(_)
         | Action::Auth(_)
         | Action::Config(_)
-        | Action::Cache(_)) => {
+        | Action::Cache(_)
+        | Action::Version { .. }
+        | Action::SelfUpdate { dry_run: true }) => {
             let title = super::super::cards_extra::panel_title(&a);
             let mut buf = Vec::new();
             super::super::session::run(&mut buf, a, options, hs, root, home);

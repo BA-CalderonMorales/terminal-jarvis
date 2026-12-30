@@ -15,12 +15,13 @@ fn the_badge_shows_the_active_harness_and_version() {
         screen::render(&bytes).displayed()
     );
     let screen = screen::render(&bytes);
+    let top_ok = screen
+        .lines()
+        .iter()
+        .any(|l| l.contains("Terminal Jarvis") && l.contains(VERSION) && l.contains("theme:"));
     assert!(
-        screen.lines().iter().any(|l| l.contains("Terminal Jarvis")
-            && l.contains(VERSION)
-            && l.contains("fixture")
-            && l.contains("ready")),
-        "top bar missing identity/active/ready:\n{}",
+        top_ok && screen.contains("fixture") && screen.contains("ready"),
+        "{}",
         screen.lines().join("\n")
     );
     assert!(

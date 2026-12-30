@@ -1,53 +1,57 @@
-use crate::contracts::{Capability, CapabilityPlan, Harness};
-use std::collections::BTreeMap;
+use crate::contracts::{
+    Capability, CapabilityPlan, CommandPlan, Effect, EnvMode, EvidenceMode, Harness, Interaction,
+    Sunset, SupportState,
+};
 use std::io;
-
-use crate::catalog::logic::parser::{self, Fields};
-use crate::catalog::structs::metadata;
 
 include!(concat!(env!("OUT_DIR"), "/embedded_catalog.rs"));
 
 pub fn load() -> io::Result<Vec<Harness>> {
-    let mut grouped: BTreeMap<&str, BTreeMap<&str, &str>> = BTreeMap::new();
-    for (path, data) in FILES {
-        if let Some((name, file)) = path.split_once('/') {
-            grouped.entry(name).or_default().insert(file, data);
-        }
-    }
-    let harnesses = grouped
-        .into_values()
-        .map(|files| load_harness(&files))
-        .collect::<io::Result<Vec<_>>>()?;
+    let harnesses = HARNESSES.iter().map(materialize).collect();
     super::validate::checked(harnesses)
 }
 
-fn load_harness(files: &BTreeMap<&str, &str>) -> io::Result<Harness> {
-    let meta = fields(files, "index.toml")?;
-    let mut capabilities = Vec::new();
-    for capability in Capability::ALL {
-        capabilities.push(load_capability(files, capability)?);
+fn materialize(raw: &RawHarness) -> Harness {
+    Harness {
+        name: raw.name.to_string(),
+        display: raw.display.to_string(),
+        description: raw.description.to_string(),
+        binary: raw.binary.to_string(),
+        env_mode: raw.env_mode,
+        env: raw.env.iter().map(|s| (*s).to_string()).collect(),
+        capabilities: raw.capabilities.iter().map(materialize_cap).collect(),
+        sunset: raw.sunset.as_ref().map(|s| Sunset {
+            at: s.at.to_string(),
+            note: s.note.to_string(),
+            replaced_by: s.replaced_by.map(str::to_string),
+        }),
     }
-    metadata::harness(&meta, capabilities).map_err(invalid)
 }
 
-fn load_capability(
-    files: &BTreeMap<&str, &str>,
-    capability: Capability,
-) -> io::Result<CapabilityPlan> {
-    let path = format!("{}/index.toml", capability.as_str());
-    let data = fields(files, &path)?;
-    metadata::capability(&data, capability).map_err(invalid)
+fn materialize_cap(raw: &RawCap) -> CapabilityPlan {
+    CapabilityPlan {
+        capability: raw.cap,
+        summary: raw.summary.to_string(),
+        command: to_cmd(&raw.command),
+        support: raw.support,
+        evidence: raw.evidence,
+        effect: raw.effect,
+        network: raw.network,
+        interaction: raw.interaction,
+        platforms: raw.platforms.iter().map(|s| (*s).to_string()).collect(),
+        executable: raw.executable.to_string(),
+        source: raw.source.to_string(),
+        verified_at: raw.verified_at.to_string(),
+        package: raw.package.map(str::to_string),
+        uninstall: raw.uninstall.as_ref().map(to_cmd),
+    }
 }
 
-fn fields(files: &BTreeMap<&str, &str>, path: &str) -> io::Result<Fields> {
-    let data = files
-        .get(path)
-        .ok_or_else(|| invalid(format!("missing {path}")))?;
-    parser::parse(data).map_err(invalid)
-}
-
-fn invalid(message: String) -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidData, message)
+fn to_cmd(raw: &RawCmd) -> CommandPlan {
+    CommandPlan::new(
+        raw.command.to_string(),
+        raw.args.iter().map(|s| (*s).to_string()).collect(),
+    )
 }
 
 #[cfg(test)]
