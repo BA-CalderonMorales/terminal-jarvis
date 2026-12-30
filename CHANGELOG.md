@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.28] - 2026-12-30
+
+### Added
+
+- adopt Blood-port learnings (pre-compiled catalog, read-only host, calm TUI chrome) (#251)
+
 ## [0.1.27] - 2026-12-26
 
 ### Added
