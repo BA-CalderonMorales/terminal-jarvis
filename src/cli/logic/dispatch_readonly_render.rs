@@ -1,0 +1,64 @@
+use super::{output, style, table};
+use crate::contracts::{Harness, ReadOnlyHost};
+
+pub(super) fn current(active: Option<String>) -> String {
+    let name = active.unwrap_or_else(|| "none".into());
+    if style::plain() {
+        return format!("active harness = {name}\n");
+    }
+    table::fields("Active Harness", &[("HARNESS", name)])
+}
+
+pub(super) fn list(harnesses: &[Harness], today: &str, host: &dyn ReadOnlyHost) -> String {
+    if style::plain() {
+        return output::list_on(harnesses, today);
+    }
+    let mut ready = 0usize;
+    let rows = harnesses
+        .iter()
+        .map(|h| {
+            let raw = h.retirement_adjective(today).unwrap_or("maintained");
+            let ok = h.sunset.is_none()
+                && crate::diagnostics::has_executable_support(h)
+                && host.command_on_path(&h.binary);
+            if ok {
+                ready += 1;
+            }
+            let st = match raw {
+                "retiring" => style::warning("retiring"),
+                "retired" => style::dim("retired"),
+                _ if ok => style::success("ready"),
+                other => other.to_string(),
+            };
+            vec![h.name.clone(), st, h.description.clone()]
+        })
+        .collect::<Vec<_>>();
+    let tbl = table::render(
+        "Available Harnesses",
+        &["NAME", "STATUS", "DESCRIPTION"],
+        &rows,
+    );
+    let count = |word: &str| {
+        harnesses
+            .iter()
+            .filter(|h| h.retirement_adjective(today) == Some(word))
+            .count()
+    };
+    let base = format!(
+        "{} harnesses · {} retired · {} retiring",
+        harnesses.len(),
+        count("retired"),
+        count("retiring")
+    );
+    let full = format!("{base} · {ready} ready");
+    let foot = if full.chars().count() <= table::terminal_width() {
+        full
+    } else {
+        base
+    };
+    format!("{tbl}\n{foot}\n")
+}
+
+pub(super) fn graveyard(harnesses: &[Harness], today: &str, host: &dyn ReadOnlyHost) -> String {
+    output::graveyard_with(harnesses, today, |bin| host.command_on_path(bin))
+}

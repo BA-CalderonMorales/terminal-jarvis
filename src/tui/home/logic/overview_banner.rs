@@ -15,10 +15,9 @@ pub fn retirement(o: &Overview) -> String {
 
 pub fn header(_o: &Overview) -> String {
     use crate::tui::screen::{paint, Role};
-    let d = paint(Role::Accent, "◆");
     let t = paint(Role::Title, "Terminal Jarvis");
     let v = paint(Role::Dim, VERSION);
-    format!("{d} {t} {v}")
+    format!("{t}  {v}")
 }
 
 pub fn retirement_telemetry(o: &Overview) -> String {

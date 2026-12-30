@@ -1,9 +1,9 @@
- ◆ Terminal Jarvis <version> · /           ● fixture · 1/1 ready · gate:acceptance
- ─ ◆ Home · Fleet · Readiness · Settings · Help ───────────────────────────────
+ Terminal Jarvis  <version> · /            ● fixture · 1/1 ready · gate:acceptance
+ ─ Home ───────────────────────────────────────────────────────────────────────
 
 
 
-                        ◆  T E R M I N A L   J A R V I S
+                             ◆  TERMINAL JARVIS  ◆
                         command center for coding agents
 
            ● fixture  ·  ██████████████ 1/1 ready  ·  gate:acceptance
@@ -19,6 +19,6 @@
 
 
 
- ─ ● fixture ───────────────────────────────────────────────────────── INSERT ─
- ▎ ❯ type a command, harness, or ^O palette
- ^O palette · ^P agents · ^T theme · tab complete · esc mode · ? help   default
+ ─ INSERT ───────────────────────────────────────────────────────── 1 harness ─
+ fixture ❯ type a command, harness, or ^O palette
+ ^O palette · ^P agents · ^T theme · tab complete · esc mode      theme:default

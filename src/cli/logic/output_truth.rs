@@ -79,11 +79,17 @@ pub fn platforms(plan: &CapabilityPlan) -> String {
 }
 
 pub fn freshness(plan: &CapabilityPlan) -> String {
-    format!(
-        "{} ({})",
-        plan.verified_at,
-        crate::catalog::freshness_status(plan)
-    )
+    freshness_at(plan, &crate::catalog::today_utc())
+}
+
+pub fn freshness_at(plan: &CapabilityPlan, today: &str) -> String {
+    let as_of = if today.len() == 10 {
+        format!("{today}T00:00:00Z")
+    } else {
+        today.to_string()
+    };
+    let status = crate::catalog::freshness_at(plan, &as_of);
+    format!("{} ({status})", plan.verified_at)
 }
 
 #[cfg(test)]

@@ -4,8 +4,8 @@
 
 use crate::contracts::{Harness, Sunset, SunsetState};
 
-pub fn binary_state(harness: &Harness) -> &'static str {
-    if crate::security::command_on_path(&harness.binary) {
+pub fn binary_state_with(harness: &Harness, on_path: &dyn Fn(&str) -> bool) -> &'static str {
+    if on_path(&harness.binary) {
         "still on PATH; uninstall removes it"
     } else {
         "not installed"
@@ -50,7 +50,12 @@ pub fn headline(shown: &[&Harness], total: usize, today: &str) -> String {
 /// and for a tool with an announced shutdown that date is still in the future.
 /// A script reading only the date would treat a working tool as dead, so the
 /// tense becomes a field.
+#[cfg(test)]
 pub fn plain(shown: &[&Harness], today: &str) -> String {
+    plain_with(shown, today, &crate::security::command_on_path)
+}
+
+pub fn plain_with(shown: &[&Harness], today: &str, on_path: &dyn Fn(&str) -> bool) -> String {
     let mut out = String::new();
     for (harness, record) in shown
         .iter()
@@ -66,7 +71,7 @@ pub fn plain(shown: &[&Harness], today: &str) -> String {
             state,
             record.at,
             record.successor(),
-            binary_state(harness),
+            binary_state_with(harness, on_path),
             record.note
         ));
     }

@@ -1,3 +1,5 @@
+mod catalog_gen;
+
 use std::env;
 use std::fs;
 use std::io::{self, Write};
@@ -12,7 +14,9 @@ fn main() {
     {
         println!("cargo:rustc-env=TERMINAL_JARVIS_DISTRIBUTION_STAMPED={value}");
     }
-    embed("harnesses", "embedded_catalog.rs");
+    let out_dir = PathBuf::from(env::var_os("OUT_DIR").expect("OUT_DIR is set"));
+    catalog_gen::emit(Path::new("harnesses"), &out_dir.join("embedded_catalog.rs"))
+        .expect("pre-compiled catalog generation succeeds");
     println!("cargo:rerun-if-changed=flags");
     embed("flags", "embedded_flags.rs");
 }

@@ -15,7 +15,7 @@ use crate::contracts::{Harness, Sunset};
 
 #[path = "output_graveyard_words.rs"]
 pub(super) mod words;
-use words::{binary_state, date_label, headline, plain};
+use words::{binary_state_with, date_label, headline, plain_with};
 
 fn retired(harnesses: &[Harness]) -> Vec<&Harness> {
     harnesses
@@ -30,13 +30,13 @@ fn sunset(harness: &Harness) -> &Sunset {
 
 /// The one fact the detail card owes a retired tool: when, and what to use
 /// instead. Absent for a maintained harness -- there is nothing to say.
-pub fn retirement(harness: &Harness) -> Option<Row> {
+pub fn retirement_on(harness: &Harness, today: &str) -> Option<Row> {
     let record = harness.sunset.as_ref()?;
     Some(Row::new(
         "retirement",
         format!(
             "{} {} · replaced by {}",
-            record.verb(&crate::catalog::today_utc()),
+            record.verb(today),
             record.at,
             record.successor()
         ),
@@ -44,10 +44,21 @@ pub fn retirement(harness: &Harness) -> Option<Row> {
 }
 
 pub fn graveyard(harnesses: &[Harness]) -> String {
-    let today = crate::catalog::today_utc();
+    graveyard_with(
+        harnesses,
+        &crate::catalog::today_utc(),
+        crate::security::command_on_path,
+    )
+}
+
+pub fn graveyard_with(
+    harnesses: &[Harness],
+    today: &str,
+    on_path: impl Fn(&str) -> bool,
+) -> String {
     let shown = retired(harnesses);
     if style::plain() {
-        return plain(&shown, &today);
+        return plain_with(&shown, today, &on_path);
     }
     if shown.is_empty() {
         return format!(
@@ -56,7 +67,7 @@ pub fn graveyard(harnesses: &[Harness]) -> String {
         );
     }
     let width = fields::width();
-    let mut lines = vec![style::heading(&headline(&shown, harnesses.len(), &today))];
+    let mut lines = vec![style::heading(&headline(&shown, harnesses.len(), today))];
     for harness in shown {
         let record = sunset(harness);
         lines.push(String::new());
@@ -66,9 +77,9 @@ pub fn graveyard(harnesses: &[Harness]) -> String {
             &[Group::new(
                 "the retirement",
                 vec![
-                    Row::new(date_label(record, &today), &record.at),
+                    Row::new(date_label(record, today), &record.at),
                     Row::new("replaced by", record.successor()),
-                    Row::new("binary", binary_state(harness)),
+                    Row::new("binary", binary_state_with(harness, &on_path)),
                 ],
             )],
             width,

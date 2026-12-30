@@ -1,5 +1,5 @@
- ◆ Terminal Jarvis <version> · /           ● fixture · 1/1 ready · gate:acceptance
- ─ Home › Plan ────────────────────────────────────────────────────────────────
+ Terminal Jarvis  <version> · /            ● fixture · 1/1 ready · gate:acceptance
+ ─ Plan ───────────────────────────────────────────────────────────────────────
 
                            ◆  Plan: fixture headless
 
@@ -19,6 +19,6 @@
    intent       none
 
 
- ─ ● fixture ───────────────────────────────────────────────────────── INSERT ─
- ▎ ❯ type a command, harness, or ^O palette
- ^O palette · ^P agents · ^T theme · tab complete · esc mode · ? help   default
+ ─ INSERT ───────────────────────────────────────────────────────── 1 harness ─
+ fixture ❯ type a command, harness, or ^O palette
+ ^O palette · ^P agents · ^T theme · tab complete · esc mode      theme:default

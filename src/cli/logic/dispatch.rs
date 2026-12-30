@@ -1,7 +1,7 @@
 use super::{
     args::{Action, Options},
-    compat, dispatch_compat, dispatch_security, dispatch_support, error, gate_cmd, guard, output,
-    settings_cmd, uninstall,
+    compat, dispatch_compat, dispatch_readonly, dispatch_security, dispatch_support, error,
+    gate_cmd, guard, output, readonly_host, settings_cmd, uninstall,
 };
 use crate::contracts::{Capability, Harness};
 use std::path::Path;
@@ -13,6 +13,11 @@ pub fn dispatch(
     catalog_root: &Path,
     home: &Path,
 ) -> error::Result<(i32, String)> {
+    if let Some(result) =
+        dispatch_readonly::try_dispatch(&action, harnesses, home, &readonly_host::SystemReadOnly)
+    {
+        return result;
+    }
     match action {
         Action::List => Ok((0, output::list(harnesses))),
         Action::Graveyard => Ok((0, output::graveyard(harnesses))),

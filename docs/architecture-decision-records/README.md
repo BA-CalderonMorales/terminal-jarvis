@@ -40,6 +40,16 @@ it, and anything future work must respect.
 
 ## Records
 
+### Adopt Blood-port learnings: pre-compiled catalog, read-only host boundary, calm TUI chrome (feat/blood-port-learnings -> 2026-12-29)
+
+**Decision:** Pre-compile `harnesses/` at build time into static descriptors in `build/catalog_gen.rs`, introduce a capability-locked `contracts::ReadOnlyHost` trait (with `cli::logic::dispatch_readonly` and a single shared `FakeReadOnlyHost` in `src/contracts/tests/fake_host.rs`), and adopt the calmer 4-zone TUI chrome from the `feat/blood-rewrite` experiment while keeping every styled card and interactive overlay (plus wrapping `version` and `self-update --dry-run` in `styled_panel`).
+
+**Context:** Building and benchmarking a 1:1 std-only Blood rewrite (`feat/blood-rewrite`) showed that runtime TOML parsing dominated short cold-start commands, explicit read-only capability signatures make CQS boundaries enforceable at compile time, injected host layers yield instant deterministic tests, and a calmer single-label top rule + block wordmark crest read cleaner than the 5-tab strip — while keeping every TUI view themed prevents washed-out unstyled panels.
+
+**Considered:** Replacing Rust with Blood immediately — rejected for now because `crates.io` and `macos-x64` require Rust and Blood is still `0.0.26`. Leaving runtime TOML parsing in `embedded.rs` — rejected because build-time parsing removes per-run `BTreeMap` allocation with zero external dependencies.
+
+**Consequence:** Zero new dependencies; `embedded::load()` is asserted structurally equal to disk `loader::load("harnesses")`; read-only CLI actions cannot mutate disk or spawn processes through `dispatch_readonly`; `version` and `self-update --dry-run` now render as themed TUI cards.
+
 ### Rebuild the TUI as a calm 4-zone Command Center (feat/tui-command-center-ui -> 2026-12-26)
 
 Recorded in [tui-command-center-pass-2026-12-26.md](tui-command-center-pass-2026-12-26.md):
