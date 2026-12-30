@@ -1,7 +1,7 @@
 //! ViewportChrome: frozen top-bar telemetry and composer defaults for one
 //! prompt or overlay session, backed by `fleet::readiness` memoization.
 
-#[path = "viewport_prefix.rs"]
+#[path = "logic/viewport_prefix.rs"]
 mod viewport_prefix;
 
 use super::fleet;

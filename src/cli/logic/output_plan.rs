@@ -33,7 +33,7 @@ pub fn plain_on(
         output_truth::platforms(plan),
         plan.executable,
         plan.source,
-        output_truth::freshness(plan),
+        output_truth::freshness_at(plan, today),
         command.render(),
         harness.setup_hint(),
         intent(harness, plan)
@@ -71,7 +71,7 @@ pub fn groups_on(
                 Row::new("platforms", output_truth::platforms(plan)),
                 Row::new("executable", plan.executable.clone()),
                 Row::new("source", plan.source.clone()),
-                Row::new("verified", output_truth::freshness(plan)),
+                Row::new("verified", output_truth::freshness_at(plan, today)),
             ],
         ),
         Group::new("the command", run),
