@@ -15,17 +15,16 @@ fn the_badge_shows_the_active_harness_and_version() {
         screen::render(&bytes).displayed()
     );
     let screen = screen::render(&bytes);
-    let top_ok = screen
-        .lines()
-        .iter()
-        .any(|l| l.contains("Terminal Jarvis") && l.contains(VERSION) && l.contains("theme:"));
+    let top_ok = screen.lines().iter().any(|l| {
+        l.contains("Terminal Jarvis")
+            && l.contains(VERSION)
+            && l.contains("● fixture")
+            && l.contains("1/1 ready")
+            && l.contains("gate:acceptance")
+    });
+    assert!(top_ok, "{}", screen.lines().join("\n"));
     assert!(
-        top_ok && screen.contains("fixture") && screen.contains("ready"),
-        "{}",
-        screen.lines().join("\n")
-    );
-    assert!(
-        screen.contains("❯"),
+        screen.contains("fixture ❯"),
         "composer prompt missing:\n{}",
         screen.lines().join("\n")
     );

@@ -7,93 +7,91 @@ fn catalog() -> Vec<Harness> {
     crate::catalog::load(Path::new(crate::context::EMBEDDED_CATALOG)).expect("embedded catalog")
 }
 
-#[test]
-fn graveyard_transitions_deterministically_with_fake_clock_and_path() {
-    let harnesses = catalog();
-    let prev = style::set(true, true);
-    let mid_2026 = FakeReadOnlyHost::on("2026-07-01").with_binary("jules");
-    let (_, out_mid) = try_dispatch(
-        &Action::Graveyard,
-        &harnesses,
-        Path::new("/none"),
-        &mid_2026,
-    )
-    .expect("handled")
-    .expect("ok");
-    assert!(out_mid.contains("gemini state=retired"), "{out_mid}");
-    assert!(out_mid.contains("jules state=scheduled"), "{out_mid}");
-    assert!(out_mid.contains("still on PATH"), "{out_mid}");
+fn run(act: &Action, hs: &[Harness], host: &dyn ReadOnlyHost) -> String {
+    try_dispatch(act, hs, Path::new("/nonexistent"), host)
+        .expect("handled")
+        .expect("ok")
+        .1
+}
 
-    let early_2027 = FakeReadOnlyHost::on("2027-01-01");
-    let (_, out_2027) = try_dispatch(
-        &Action::Graveyard,
-        &harnesses,
-        Path::new("/none"),
-        &early_2027,
-    )
-    .expect("handled")
-    .expect("ok");
-    assert!(out_2027.contains("jules state=retired"), "{out_2027}");
-    assert!(out_2027.contains("binary=not installed"), "{out_2027}");
+fn jules_row(out: &str) -> &str {
+    out.lines()
+        .find(|l| l.starts_with("jules "))
+        .expect("jules row")
+}
+
+#[test]
+fn graveyard_and_show_transition_deterministically_with_fake_host() {
+    let hs = catalog();
+    let mid = FakeReadOnlyHost::on("2026-07-01").with_binary("jules");
+    let end = FakeReadOnlyHost::on("2027-01-01");
+    let show_act = Action::Show(Some("jules".into()));
+
+    let prev = style::set(true, true);
+    let out_mid = run(&Action::Graveyard, &hs, &mid);
+    let row_mid = jules_row(&out_mid);
+    assert!(out_mid.contains("gemini state=retired"), "{out_mid}");
+    assert!(row_mid.contains("state=scheduled"), "{row_mid}");
+    assert!(row_mid.contains("still on PATH"), "{row_mid}");
+    let out_end = run(&Action::Graveyard, &hs, &end);
+    let row_end = jules_row(&out_end);
+    assert!(row_end.contains("state=retired"), "{row_end}");
+    assert!(row_end.contains("binary=not installed"), "{row_end}");
+    assert!(run(&show_act, &hs, &mid).contains("retirement: retires "));
+    assert!(run(&show_act, &hs, &end).contains("retirement: retired "));
+
+    style::set(false, true);
+    let st_mid = run(&Action::Graveyard, &hs, &mid);
+    let st_end = run(&Action::Graveyard, &hs, &end);
+    assert!(st_mid.contains("1 retiring"), "{st_mid}");
+    assert!(st_mid.contains("still on PATH"), "{st_mid}");
+    assert!(st_end.contains("2 retired"), "{st_end}");
+    assert!(!st_end.contains("still on PATH"), "{st_end}");
+    assert!(run(&show_act, &hs, &mid).contains("retires "));
+    assert!(run(&show_act, &hs, &end).contains("retired "));
     style::restore(prev);
 }
 
 #[test]
 fn list_current_show_and_plan_use_injected_host_only() {
-    let harnesses = catalog();
+    let hs = catalog();
     let prev = style::set(true, true);
     let host = FakeReadOnlyHost::on("2026-07-01")
         .with_binary("codex")
         .with_active("codex");
-    let home = Path::new("/nonexistent");
-
-    let (_, list) = try_dispatch(&Action::List, &harnesses, home, &host)
-        .expect("handled")
-        .expect("ok");
-    assert!(list.contains("codex support="), "{list}");
-
-    let (_, cur) = try_dispatch(&Action::Current, &harnesses, home, &host)
-        .expect("handled")
-        .expect("ok");
-    assert_eq!(cur, "active harness = codex\n");
-
-    let (_, show) = try_dispatch(&Action::Show(None), &harnesses, home, &host)
-        .expect("handled")
-        .expect("ok");
-    assert!(show.contains("OpenAI Codex (codex)"), "{show}");
-
-    let plan_act = Action::Plan {
+    assert!(run(&Action::List, &hs, &host).contains("codex support="));
+    assert_eq!(
+        run(&Action::Current, &hs, &host),
+        "active harness = codex\n"
+    );
+    assert!(run(&Action::Show(None), &hs, &host).contains("OpenAI Codex (codex)"));
+    let plan = Action::Plan {
         harness: None,
         capability: Capability::Headless,
     };
-    let (_, plan) = try_dispatch(&plan_act, &harnesses, home, &host)
-        .expect("handled")
-        .expect("ok");
-    assert!(plan.contains("codex:headless"), "{plan}");
+    assert!(run(&plan, &hs, &host).contains("codex:headless"));
     style::restore(prev);
 }
 
 #[test]
 fn empty_host_reports_no_active_and_skips_mutating_actions() {
-    let harnesses = catalog();
+    let hs = catalog();
     let prev = style::set(true, true);
     let host = FakeReadOnlyHost::on("2026-07-01");
     let home = Path::new("/nonexistent");
-
-    let (_, cur) = try_dispatch(&Action::Current, &harnesses, home, &host)
-        .expect("handled")
-        .expect("ok");
-    assert_eq!(cur, "active harness = none\n");
-
-    let err = try_dispatch(&Action::Show(None), &harnesses, home, &host)
+    assert_eq!(run(&Action::Current, &hs, &host), "active harness = none\n");
+    let err = try_dispatch(&Action::Show(None), &hs, home, &host)
         .expect("handled")
         .unwrap_err();
     assert_eq!(err.code, "active_harness_missing");
-
-    assert!(try_dispatch(&Action::Use("codex".into()), &harnesses, home, &host).is_none());
-    assert!(try_dispatch(&Action::Run(vec![]), &harnesses, home, &host).is_none());
-    assert!(try_dispatch(&Action::Install(None), &harnesses, home, &host).is_none());
-    assert!(try_dispatch(&Action::Uninstall(None), &harnesses, home, &host).is_none());
-    assert!(try_dispatch(&Action::Update(None), &harnesses, home, &host).is_none());
+    for act in [
+        Action::Use("codex".into()),
+        Action::Run(vec![]),
+        Action::Install(None),
+        Action::Uninstall(None),
+        Action::Update(None),
+    ] {
+        assert!(try_dispatch(&act, &hs, home, &host).is_none());
+    }
     style::restore(prev);
 }

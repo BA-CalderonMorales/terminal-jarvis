@@ -11,8 +11,6 @@ fn blank_state() -> ViewportState {
         active: "codex".into(),
         harness_count: 1,
         debug: false,
-        prefix: String::new(),
-        prefix_cells: 0,
     }
 }
 

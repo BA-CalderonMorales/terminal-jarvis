@@ -1,6 +1,9 @@
 //! ViewportChrome: frozen top-bar telemetry and composer defaults for one
 //! prompt or overlay session, backed by `fleet::readiness` memoization.
 
+#[path = "viewport_prefix.rs"]
+mod viewport_prefix;
+
 use super::fleet;
 use crate::contracts::Harness;
 use crate::tui::home;
@@ -16,8 +19,6 @@ pub struct ViewportState {
     pub active: String,
     pub harness_count: usize,
     pub debug: bool,
-    pub prefix: String,
-    pub prefix_cells: usize,
 }
 
 impl ViewportState {
@@ -32,28 +33,29 @@ impl ViewportState {
         hs: &[Harness],
         active: Option<&str>,
         ready: usize,
-        _home: &Path,
+        home: &Path,
     ) -> Self {
-        Self::from_overview(ind, &home::from_ready(hs, active, ready), hs.len())
+        Self::from_overview(ind, &home::from_ready(hs, active, ready), hs.len(), home)
     }
 
-    fn from_overview(indicator: &Indicator, o: &home::Overview, harness_count: usize) -> Self {
-        let label = match o.name.as_str() {
-            "none" => "tj",
-            other => other,
-        };
-        let prefix = format!("{} {} ", paint(Role::Accent, label), paint(Role::Dim, "❯"));
-        let theme = format!("theme:{}", crate::tui::screen::active_theme());
+    fn from_overview(ind: &Indicator, o: &home::Overview, count: usize, state_home: &Path) -> Self {
+        let tagline = format!(
+            "{}{}",
+            crate::tui::screen::tagline(&o.name, o.ready, o.total, gate(state_home).as_deref()),
+            home::retirement_telemetry(o)
+        );
         Self {
             header: home::header(o),
             cwd: o.cwd.clone(),
-            tagline: paint(Role::Dim, &theme),
+            tagline,
             active: o.name.clone(),
-            harness_count,
-            debug: indicator.debug,
-            prefix_cells: crate::tui::screen::visible_width(&prefix) + 1,
-            prefix,
+            harness_count: count,
+            debug: ind.debug,
         }
+    }
+
+    pub fn prompt_prefix(&self, inner: usize, normal: bool) -> (String, usize) {
+        viewport_prefix::prompt_prefix(&self.active, inner, normal)
     }
 
     pub fn composer_context(&self) -> String {
@@ -70,7 +72,6 @@ impl ViewportState {
             1 => "harness",
             _ => "harnesses",
         };
-        let count = format!("{} {noun}", self.harness_count);
         Draft {
             header: self.header.clone(),
             cwd: self.cwd.clone(),
@@ -78,13 +79,20 @@ impl ViewportState {
             section: section.to_string(),
             body: body.to_vec(),
             composer_left: self.composer_context(),
-            composer_right: paint(Role::Dim, &count),
+            composer_right: paint(Role::Dim, &format!("{} {noun}", self.harness_count)),
             composer_role: Role::Accent,
-            prompt: self.prefix.clone(),
+            prompt: self.prompt_prefix(80, false).0,
             offset: 0,
             hint: hint.to_string(),
-            footer_right: format!("active:{}", self.active),
+            footer_right: format!("theme:{}", crate::tui::screen::active_theme()),
             align,
         }
     }
+}
+
+fn gate(state_home: &Path) -> Option<String> {
+    crate::gates::selected(state_home)
+        .ok()
+        .flatten()
+        .map(|s| s.name)
 }

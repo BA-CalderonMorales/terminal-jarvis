@@ -22,7 +22,7 @@ pub fn try_dispatch(
             .map(|name| (0, render::current(name))),
         Action::Show(name) => selected(name.as_deref(), home, host)
             .and_then(|s| dispatch_support::find(harnesses, &s))
-            .map(|h| (0, output::show(h))),
+            .map(|h| (0, output::show_on(h, &today))),
         Action::Plan {
             harness,
             capability,

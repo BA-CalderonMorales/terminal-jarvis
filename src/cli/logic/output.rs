@@ -21,9 +21,9 @@ use crate::contracts::Harness;
 use crate::security;
 
 pub use catalog::{list, list_on, plan, plan_with_extra, plan_with_extra_on};
-pub use detail::show;
+pub use detail::{show, show_on};
 pub use diagnostics::{diagnostics, diagnostics_summary};
-pub use graveyard::graveyard;
+pub use graveyard::{graveyard, graveyard_with};
 pub use readiness::is_harness_ready;
 pub use session::{current, help, selected};
 pub use summary::{audit, status};

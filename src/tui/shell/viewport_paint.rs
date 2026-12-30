@@ -45,7 +45,8 @@ pub fn paint_with_state(
         draft.prompt = format!("{} {msg}", paint(Role::Accent, &format!("▎ {g}")));
         return emit_hidden(&frame(size, &draft));
     }
-    let cells = visible_width(&draft.prompt) + 1;
+    let (prefix, cells) = state.prompt_prefix(size.inner_cols(), false);
+    draft.prompt = prefix;
     emit(&parked(frame(size, &draft), size, cells));
 }
 
@@ -56,9 +57,10 @@ pub fn paint_prompt(
     align: Align,
 ) {
     let sz = crate::tui::screen::size();
-    let budget = sz.inner_cols().saturating_sub(s.state.prefix_cells);
-    let (view, cursor_cells) = ed.view_window(budget);
     let normal = mode == super::viewport_nav::Mode::Normal;
+    let (prefix, prefix_cells) = s.state.prompt_prefix(sz.inner_cols(), normal);
+    let budget = sz.inner_cols().saturating_sub(prefix_cells);
+    let (view, cursor_cells) = ed.view_window(budget);
     let ghost = if !normal && ed.line().is_empty() && budget >= 34 {
         paint(Role::Dim, "type a command, harness, or ^O palette")
     } else if !normal && ed.at_end() {
@@ -76,21 +78,12 @@ pub fn paint_prompt(
     };
     let mut draft = s.state.base_draft(s.section, hint, s.body, align);
     draft.offset = *s.offset;
-    let prefix = if normal {
-        let label = match s.state.active.as_str() {
-            "none" => "tj",
-            other => other,
-        };
-        format!("{} {} ", paint(Role::Warn, label), paint(Role::Warn, "❯"))
-    } else {
-        s.state.prefix.clone()
-    };
     draft.prompt = format!("{prefix}{view}{ghost}");
     if normal {
         draft.composer_left = paint(Role::Warn, "NORMAL");
         draft.composer_right = paint(Role::Warn, "esc or i to type");
         draft.composer_role = Role::Warn;
     }
-    let cells = s.state.prefix_cells + cursor_cells;
+    let cells = prefix_cells + cursor_cells;
     emit(&parked(frame(sz, &draft), sz, cells));
 }

@@ -1,5 +1,5 @@
 use super::{output, style, table};
-use crate::contracts::{Harness, ReadOnlyHost, SunsetState};
+use crate::contracts::{Harness, ReadOnlyHost};
 
 pub(super) fn current(active: Option<String>) -> String {
     let name = active.unwrap_or_else(|| "none".into());
@@ -60,30 +60,5 @@ pub(super) fn list(harnesses: &[Harness], today: &str, host: &dyn ReadOnlyHost) 
 }
 
 pub(super) fn graveyard(harnesses: &[Harness], today: &str, host: &dyn ReadOnlyHost) -> String {
-    if !style::plain() {
-        return output::graveyard(harnesses);
-    }
-    harnesses
-        .iter()
-        .filter_map(|h| {
-            h.sunset.as_ref().map(|s| {
-                let st = match s.state(today) {
-                    SunsetState::Done => "retired",
-                    SunsetState::Scheduled => "scheduled",
-                };
-                let bin = if host.command_on_path(&h.binary) {
-                    "still on PATH; uninstall removes it"
-                } else {
-                    "not installed"
-                };
-                format!(
-                    "{} state={st} retired={} replaced_by={} binary={bin} note={}\n",
-                    h.name,
-                    s.at,
-                    s.successor(),
-                    s.note
-                )
-            })
-        })
-        .collect()
+    output::graveyard_with(harnesses, today, |bin| host.command_on_path(bin))
 }

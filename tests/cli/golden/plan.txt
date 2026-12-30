@@ -1,4 +1,4 @@
- Terminal Jarvis  <version> · /                                      theme:default
+ Terminal Jarvis  <version> · /            ● fixture · 1/1 ready · gate:acceptance
  ─ Plan ───────────────────────────────────────────────────────────────────────
 
                            ◆  Plan: fixture headless
@@ -21,4 +21,4 @@
 
  ─ INSERT ───────────────────────────────────────────────────────── 1 harness ─
  fixture ❯ type a command, harness, or ^O palette
- ^O palette · ^P agents · ^T theme · tab complete · esc mode     active:fixture
+ ^O palette · ^P agents · ^T theme · tab complete · esc mode      theme:default
